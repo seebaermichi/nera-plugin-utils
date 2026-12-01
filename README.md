@@ -704,13 +704,14 @@ isNoindex({ robots: 'index' }, { robots: 'noindex' })              // false
 
 ### `/files` — listing the files under a folder
 
-#### `walkFiles(dir: string, { dotfiles = false, ext, relative = false } = {}): string[]`
+#### `walkFiles(dir: string, { dotfiles = false, ext, relative = false, symlinks = true } = {}): string[]`
 
 Every regular file under `dir`, synchronously, depth first, the entries of each folder in byte order (so `a/z.md` comes before `a.md`, and `B.md` before `a.md`), the same on every machine. Symbolic links are followed: a linked file is listed under the link's name, a linked folder is walked (under each name it is linked by), a dangling link is skipped, and a link back to a folder already being walked is not entered again. A `dir` that does not exist or is no folder gives `[]`.
 
 -   `dotfiles`: list names starting with `.`; when `false` (the default) a dot folder is not entered either.
 -   `ext`: keep only files with this extension, or one of a list, compared exactly with `path.extname` (`'.md'`, not `'md'`).
 -   `relative`: paths relative to `dir`, with the platform separator, instead of absolute ones.
+-   `symlinks`: follow symbolic links (the default). With `false`, no link below `dir` is followed: a linked folder is not entered and a linked file is not listed, decided by the entry's own type (`lstat`), never by its target. Use it for a folder you do not trust, such as a checkout of someone else's repository, so a link cannot reach files outside it. `dir` itself is still resolved.
 
 With the defaults and `relative: true` it lists a pages folder as core does; with `dotfiles: true` it lists an assets folder as core copies it (core then drops OS junk such as `.DS_Store` by name).
 
@@ -720,6 +721,7 @@ import { walkFiles } from '@nera-static/plugin-utils/files'
 walkFiles('pages', { relative: true })                   // ['blog/post.md', 'index.md']
 walkFiles('pages', { relative: true, ext: '.md' })       // only Markdown files
 walkFiles('/site/assets', { dotfiles: true })            // ['/site/assets/.well-known/security.txt', '/site/assets/css/main.css']
+walkFiles('/checkout/pages', { ext: '.md', symlinks: false }) // links inside the checkout are skipped
 ```
 
 ---

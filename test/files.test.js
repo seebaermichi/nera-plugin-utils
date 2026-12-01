@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import fs, { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { walkFiles } from '../src/files.js'
@@ -132,6 +132,88 @@ describe('walkFiles', () => {
             symlinkSync(path.join(root, 'target'), link, 'dir')
 
             expect(walkFiles(link)).toEqual([path.join(link, 'a.md')])
+        })
+    })
+
+    describe('`symlinks: false`', () => {
+        it('lists the same as the default when there is no link', () => {
+            touch('b.md', 'a.md', 'a/z.md', 'a/b/c.md', 'C.md', '.hidden/x.md', 'img/p.png')
+            const options = [
+                { relative: true },
+                { relative: true, dotfiles: true },
+                { ext: '.md' },
+                {},
+            ]
+
+            for (const option of options) {
+                expect(walkFiles(root, { ...option, symlinks: false })).toEqual(walkFiles(root, option))
+            }
+        })
+
+        it('neither enters a linked folder nor lists a linked file', () => {
+            touch('target/a.md', 'file.md')
+            symlinkSync(path.join(root, 'target'), path.join(root, 'linked'), 'dir')
+            symlinkSync(path.join(root, 'file.md'), path.join(root, 'alias.md'))
+
+            expect(walkFiles(root, { relative: true, symlinks: false })).toEqual(
+                native('file.md', 'target/a.md'),
+            )
+        })
+
+        it('never stats or resolves anything below `dir`', () => {
+            touch('target/a.md', 'file.md')
+            symlinkSync(path.join(root, 'target'), path.join(root, 'linked'), 'dir')
+            symlinkSync(path.join(root, 'file.md'), path.join(root, 'alias.md'))
+            const stat = vi.spyOn(fs, 'statSync')
+            const realpath = vi.spyOn(fs, 'realpathSync')
+
+            try {
+                walkFiles(root, { symlinks: false })
+                expect(stat.mock.calls.map(([target]) => target)).toEqual([root])
+                expect(realpath).not.toHaveBeenCalled()
+            } finally {
+                stat.mockRestore()
+                realpath.mockRestore()
+            }
+        })
+
+        it('skips a link to a folder outside `dir`', () => {
+            const outside = mkdtempSync(path.join(tmpdir(), 'plugin-utils-outside-'))
+            try {
+                writeFileSync(path.join(outside, 'secret.md'), 'secret')
+                touch('pages/index.md')
+                symlinkSync(outside, path.join(root, 'pages', 'escape'), 'dir')
+                symlinkSync(path.join(outside, 'secret.md'), path.join(root, 'pages', 'secret.md'))
+
+                expect(walkFiles(path.join(root, 'pages'), { relative: true, symlinks: false })).toEqual(
+                    ['index.md'],
+                )
+            } finally {
+                rmSync(outside, { recursive: true, force: true })
+            }
+        })
+
+        it('skips dangling links and links back to an ancestor', () => {
+            touch('a/b.md')
+            symlinkSync(path.join(root, 'gone.md'), path.join(root, 'dangling.md'))
+            symlinkSync(root, path.join(root, 'a', 'up'), 'dir')
+
+            expect(walkFiles(root, { relative: true, symlinks: false })).toEqual(native('a/b.md'))
+        })
+
+        it('still walks a linked root, the folder the caller chose', () => {
+            touch('target/a.md')
+            const link = path.join(root, 'link')
+            symlinkSync(path.join(root, 'target'), link, 'dir')
+
+            expect(walkFiles(link, { symlinks: false })).toEqual([path.join(link, 'a.md')])
+        })
+
+        it('gives [] for a folder that does not exist or is a file', () => {
+            touch('a.md')
+
+            expect(walkFiles(path.join(root, 'missing'), { symlinks: false })).toEqual([])
+            expect(walkFiles(path.join(root, 'a.md'), { symlinks: false })).toEqual([])
         })
     })
 })
