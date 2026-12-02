@@ -195,6 +195,27 @@ describe('pageDate', () => {
         expect(warn).not.toHaveBeenCalled()
     })
 
+    // `published: true` / `false` is the draft flag of many sites.
+    it.each([[true], [false]])('skips a boolean %s silently and tries the next key', (flag) => {
+        const warn = vi.fn()
+        expect(pageDate({ href: '/a.html', date: flag, published: '2026-10-01' }, 'published', { warn }))
+            .toEqual(utc(2026, 10, 1))
+        expect(pageDate({ href: '/a.html', published: flag }, 'published', { warn })).toBeNull()
+        expect(pageDate({ href: '/a.html', updated: flag, lastmod: '2026-10-01' }, 'updated', { warn }))
+            .toEqual(utc(2026, 10, 1))
+        expect(warn).not.toHaveBeenCalled()
+    })
+
+    it('still warns about every other value that is no date next to a boolean', () => {
+        const warn = vi.fn()
+        expect(pageDate({ href: '/a.html', date: 0, datePublished: 'yes', published: true }, 'published', { warn }))
+            .toBeNull()
+        expect(warn.mock.calls.map(([message]) => message)).toEqual([
+            '/a.html: ignoring date 0, expected a date like 2026-10-01 or 2026-10-01T09:30:00Z',
+            '/a.html: ignoring datePublished "yes", expected a date like 2026-10-01 or 2026-10-01T09:30:00Z',
+        ])
+    })
+
     it('never reads createdAt', () => {
         const warn = vi.fn()
         const read = vi.fn(() => utc(2026, 10, 1))

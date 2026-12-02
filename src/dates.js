@@ -105,8 +105,9 @@ const isAbsent = (value) => value === undefined || value === null
  * resp. `UPDATED_KEYS` whose value is a usable date (see `toDate`), or
  * `null` when none is. A present value that is not a date is skipped with
  * one warning (`<href>: ignoring <key> <value>, …`) and the next key is
- * tried; an absent, `null` or blank value is skipped silently. Keys after
- * the first usable one are not read.
+ * tried; an absent, `null` or blank value is skipped silently, and so is a
+ * boolean (`published: false` is a draft flag, not a mistyped date). Keys
+ * after the first usable one are not read.
  *
  * @param {object | undefined | null} meta the page's `meta`
  * @param {'published' | 'updated'} kind
@@ -120,7 +121,7 @@ export function pageDate(meta, kind, { warn = console.warn } = {}) {
     }
     for (const key of KEYS[kind]) {
         const value = meta?.[key]
-        if (isAbsent(value)) continue
+        if (isAbsent(value) || typeof value === 'boolean') continue
         const date = toDate(value)
         if (date) return date
         const where = typeof meta.href === 'string' && meta.href !== '' ? meta.href : 'a page without href'

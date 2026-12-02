@@ -497,7 +497,7 @@ The date in W3C Datetime form, in UTC: `YYYY-MM-DD` for UTC midnight, else `YYYY
 
 #### `pageDate(meta, kind: 'published' | 'updated', { warn = console.warn } = {}): Date | null`
 
-The first key of the list for `kind` whose value is a usable date; `null` when none is. A present value that is no date warns once (`<href>: ignoring <key> <value>, expected a date like …`) and the next key is tried; an absent, `null` or blank value is skipped silently. Pass your logger's `warn`. Any other `kind` throws a `TypeError`.
+The first key of the list for `kind` whose value is a usable date; `null` when none is. A present value that is no date warns once (`<href>: ignoring <key> <value>, expected a date like …`) and the next key is tried; an absent, `null` or blank value is skipped silently, and so is a boolean (`published: false` is a draft flag, not a mistyped date; since 1.11.0). Pass your logger's `warn`. Any other `kind` throws a `TypeError`.
 
 #### `byDate(get, { descending = false } = {}): (a, b) => number`
 
