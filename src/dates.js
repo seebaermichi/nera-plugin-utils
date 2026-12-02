@@ -1,12 +1,14 @@
 /**
  * Frontmatter dates, shared by every Nera plugin and tool
  * (`@nera-static/plugin-utils/dates`): parsing, the W3C format, the decided
- * key lists and a date comparator.
+ * key lists, the date a page is ordered by and the date comparators.
  *
  * Nothing here reads the build machine's time zone: a time without an
  * offset is read as UTC, as YAML reads an unquoted timestamp, so the same
  * site gives the same dates and the same order on every machine.
  */
+
+import { byHref } from './sort.js'
 
 // `YYYY-MM-DD`, optionally `T` or a space, `hh:mm`, optional `:ss` and
 // fraction, and an optional `Z` or `±hh:mm` offset.
@@ -97,6 +99,12 @@ function show(value) {
     return JSON.stringify(value) ?? String(value)
 }
 
+// The warning for a value under `key` that is no date.
+function ignoring(meta, key, value) {
+    const where = typeof meta.href === 'string' && meta.href !== '' ? meta.href : 'a page without href'
+    return `${where}: ignoring ${key} ${show(value)}, expected a date like 2026-10-01 or 2026-10-01T09:30:00Z`
+}
+
 const isAbsent = (value) => value === undefined || value === null
     || (typeof value === 'string' && value.trim() === '')
 
@@ -124,10 +132,38 @@ export function pageDate(meta, kind, { warn = console.warn } = {}) {
         if (isAbsent(value) || typeof value === 'boolean') continue
         const date = toDate(value)
         if (date) return date
-        const where = typeof meta.href === 'string' && meta.href !== '' ? meta.href : 'a page without href'
-        warn(`${where}: ignoring ${key} ${show(value)}, expected a date like 2026-10-01 or 2026-10-01T09:30:00Z`)
+        warn(ignoring(meta, key, value))
     }
     return null
+}
+
+/**
+ * The date a page is ordered by: its published date (`pageDate(meta,
+ * 'published')`, so `date`, `datePublished`, `published`), else
+ * `createdAt`, which core fills from the frontmatter or from the file's
+ * birth time. `null` for a page without a usable date.
+ *
+ * A `createdAt` that is not a usable date (see `toDate`) warns in
+ * `pageDate`'s wording (`<href>: ignoring createdAt <value>, …`), unless it
+ * is absent or `null`, or the very value of `date`: core copies `date` into
+ * `createdAt` when the frontmatter has none, and `pageDate` has named that
+ * value already. Nothing is remembered: a caller that reads a page more
+ * than once keeps the result, or sorts with `byOrderDate`.
+ *
+ * @param {object | undefined | null} meta the page's `meta`
+ * @param {{ warn?: (message: string) => void }} [options]
+ * @returns {Date | null}
+ */
+export function orderDate(meta, { warn = console.warn } = {}) {
+    const published = pageDate(meta, 'published', { warn })
+    if (published) return published
+
+    const createdAt = meta?.createdAt
+    const created = toDate(createdAt)
+    if (!created && createdAt !== undefined && createdAt !== null && createdAt !== meta.date) {
+        warn(ignoring(meta, 'createdAt', createdAt))
+    }
+    return created
 }
 
 /**
@@ -153,4 +189,34 @@ export function byDate(get, { descending = false } = {}) {
         if (!left || !right) return (left ? 0 : 1) - (right ? 0 : 1)
         return direction * (left.getTime() - right.getTime())
     }
+}
+
+/**
+ * The page-order rule, as a comparator for `Array.prototype.sort` over
+ * pages (`{ meta }`) or metas: by `orderDate`, oldest first, or newest
+ * first with `descending`; pages without a usable date last in both
+ * directions; pages of the same moment, and those without a date, by
+ * `href` (`byHref`, ascending in both directions). The order is total for
+ * pages with distinct hrefs, so it never depends on the order of the input.
+ *
+ * A page's date is read once per comparator and only when two pages reach
+ * the date comparison, so a page warns at most once per value, and never
+ * for a date nothing is ordered by. Create one comparator per build and use
+ * it for every list a page may be in; chain it behind another comparator
+ * for a rule with a first criterion
+ * (`byValue(get)(a, b) || byOrderDate(a, b)` with a comparator made once).
+ *
+ * @param {{ descending?: boolean, warn?: (message: string) => void }} [options]
+ * @returns {(a: any, b: any) => number}
+ */
+export function byOrderDate({ descending = false, warn = console.warn } = {}) {
+    const dates = new Map()
+    const dateOf = (item) => {
+        const meta = item?.meta ?? item
+        if (!dates.has(meta)) dates.set(meta, orderDate(meta, { warn }))
+        return dates.get(meta)
+    }
+    const compare = byDate(dateOf, { descending })
+
+    return (a, b) => compare(a, b) || byHref(a, b)
 }

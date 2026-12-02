@@ -5,7 +5,9 @@ import {
     PUBLISHED_KEYS,
     UPDATED_KEYS,
     pageDate,
+    orderDate,
     byDate,
+    byOrderDate,
 } from '../src/dates.js'
 
 const utc = (...parts) => new Date(Date.UTC(parts[0], parts[1] - 1, ...parts.slice(2)))
@@ -291,5 +293,178 @@ describe('byDate', () => {
     it('throws a TypeError without a getter', () => {
         expect(() => byDate()).toThrow(TypeError)
         expect(() => byDate('date')).toThrow(/get must be a function/)
+    })
+})
+
+const HINT = 'expected a date like 2026-10-01 or 2026-10-01T09:30:00Z'
+
+describe('orderDate', () => {
+    // The date and the warnings of one read.
+    const read = (meta) => {
+        const warnings = []
+        const date = orderDate({ href: '/a.html', ...meta }, { warn: (message) => warnings.push(message) })
+        return { date: date?.toISOString() ?? null, warnings }
+    }
+
+    it.each(PUBLISHED_KEYS.map((key) => [key]))('takes the published date under %s before createdAt', (key) => {
+        expect(read({ [key]: '2024-01-07', createdAt: '2024-01-02' }))
+            .toEqual({ date: '2024-01-07T00:00:00.000Z', warnings: [] })
+    })
+
+    it('falls back to createdAt, as text or as a Date', () => {
+        expect(read({ createdAt: '2024-01-02' })).toEqual({ date: '2024-01-02T00:00:00.000Z', warnings: [] })
+        expect(read({ createdAt: utc(2024, 1, 2, 9, 30) })).toEqual({ date: '2024-01-02T09:30:00.000Z', warnings: [] })
+    })
+
+    it('reads a time without an offset as UTC', () => {
+        expect(read({ createdAt: '2024-01-02 23:30' }).date).toBe('2024-01-02T23:30:00.000Z')
+        expect(read({ date: '2024-01-02T23:30' }).date).toBe('2024-01-02T23:30:00.000Z')
+    })
+
+    it('is null without any date, silently', () => {
+        expect(read({})).toEqual({ date: null, warnings: [] })
+        expect(read({ createdAt: null, date: '' })).toEqual({ date: null, warnings: [] })
+        expect(orderDate(undefined, { warn: vi.fn() })).toBeNull()
+        expect(orderDate(null, { warn: vi.fn() })).toBeNull()
+    })
+
+    it('warns about a published value it cannot read and goes on to createdAt', () => {
+        expect(read({ date: '5.1.2024', createdAt: '2024-01-07' })).toEqual({
+            date: '2024-01-07T00:00:00.000Z',
+            warnings: [`/a.html: ignoring date "5.1.2024", ${HINT}`],
+        })
+    })
+
+    it.each([
+        ['other text', 'not-a-date', '"not-a-date"'],
+        ['a day that does not exist', '2024-02-30', '"2024-02-30"'],
+        ['a worded date', 'January 15, 2025', '"January 15, 2025"'],
+        ['an empty text', '', '""'],
+        ['a number', 1704067200000, '1704067200000'],
+        ['a boolean', true, 'true'],
+        ['an invalid Date', new Date('x'), 'an invalid date'],
+    ])('warns about a createdAt that is %s', (_, createdAt, shown) => {
+        expect(read({ createdAt })).toEqual({
+            date: null,
+            warnings: [`/a.html: ignoring createdAt ${shown}, ${HINT}`],
+        })
+    })
+
+    // Core copies an authored `date` into `createdAt`: one value, one warning.
+    it('warns once when createdAt is the unreadable date itself', () => {
+        expect(read({ date: 'March 3, 2024', createdAt: 'March 3, 2024' })).toEqual({
+            date: null,
+            warnings: [`/a.html: ignoring date "March 3, 2024", ${HINT}`],
+        })
+    })
+
+    it('warns about an unreadable date and an unreadable createdAt of its own, each once', () => {
+        expect(read({ date: 'soon', createdAt: 'later' }).warnings).toEqual([
+            `/a.html: ignoring date "soon", ${HINT}`,
+            `/a.html: ignoring createdAt "later", ${HINT}`,
+        ])
+    })
+
+    it('does not look at createdAt when a published date is there', () => {
+        expect(read({ date: '2024-01-07', createdAt: 'later' }))
+            .toEqual({ date: '2024-01-07T00:00:00.000Z', warnings: [] })
+    })
+
+    it('skips the draft flag silently', () => {
+        expect(read({ published: false, createdAt: '2024-01-02' }))
+            .toEqual({ date: '2024-01-02T00:00:00.000Z', warnings: [] })
+        expect(read({ published: true })).toEqual({ date: null, warnings: [] })
+    })
+
+    it('names a page without href in the createdAt warning', () => {
+        const warn = vi.fn()
+        orderDate({ createdAt: 'nope' }, { warn })
+        expect(warn).toHaveBeenCalledWith(`a page without href: ignoring createdAt "nope", ${HINT}`)
+    })
+
+    it('warns through console.warn by default', () => {
+        const spy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+        orderDate({ href: '/a.html', createdAt: 'nope' })
+        expect(spy).toHaveBeenCalledWith(`/a.html: ignoring createdAt "nope", ${HINT}`)
+        spy.mockRestore()
+    })
+})
+
+describe('byOrderDate', () => {
+    const page = (name, meta = {}) => ({ meta: { href: `/${name}.html`, ...meta } })
+    const hrefs = (items) => items.map((item) => (item.meta ?? item).href)
+    // Every order of the input gives the same result.
+    const permutations = (items) => (items.length < 2
+        ? [items]
+        : items.flatMap((item, index) => permutations(items.toSpliced(index, 1)).map((rest) => [item, ...rest])))
+    const sortedAll = (items, options) => {
+        const results = permutations(items).map((order) => hrefs(order.sort(byOrderDate({ warn: vi.fn(), ...options }))))
+        expect(new Set(results.map((result) => result.join())).size).toBe(1)
+        return results[0]
+    }
+
+    const pages = [
+        page('created', { createdAt: '2024-03-01' }),
+        page('dated', { date: '2024-01-01', createdAt: '2024-12-01' }),
+        page('published', { datePublished: '2024-02-01T10:00:00+02:00' }),
+        page('none-b'),
+        page('none-a', { createdAt: 'nope' }),
+    ]
+
+    it('orders oldest first, pages without a date last, by href', () => {
+        expect(sortedAll(pages)).toEqual(
+            ['/dated.html', '/published.html', '/created.html', '/none-a.html', '/none-b.html']
+        )
+    })
+
+    it('orders newest first with descending, pages without a date still last, by href ascending', () => {
+        expect(sortedAll(pages, { descending: true })).toEqual(
+            ['/created.html', '/published.html', '/dated.html', '/none-a.html', '/none-b.html']
+        )
+    })
+
+    it('orders pages of the same moment by href, in both directions', () => {
+        const same = [
+            page('c', { date: '2024-01-01' }),
+            page('a', { createdAt: '2024-01-01T00:00:00Z' }),
+            page('b', { published: utc(2024, 1, 1) }),
+        ]
+        expect(sortedAll(same)).toEqual(['/a.html', '/b.html', '/c.html'])
+        expect(sortedAll(same, { descending: true })).toEqual(['/a.html', '/b.html', '/c.html'])
+    })
+
+    it('takes metas as well as pages', () => {
+        const metas = [{ href: '/b.html', date: '2024-01-02' }, { href: '/a.html', date: '2024-01-03' }, { href: '/c.html' }]
+        expect(sortedAll(metas)).toEqual(['/b.html', '/a.html', '/c.html'])
+    })
+
+    it('reads a page once, however often it is compared and in however many lists', () => {
+        const warn = vi.fn()
+        const compare = byOrderDate({ warn })
+        const many = ['e', 'c', 'a', 'd', 'b'].map((name) => page(name, { date: 'soon', createdAt: 'later' }))
+        many.toSorted(compare)
+        many.toReversed().sort(compare)
+        expect(warn).toHaveBeenCalledTimes(10)
+        expect(new Set(warn.mock.calls.map(([message]) => message)).size).toBe(10)
+    })
+
+    it('reads no date while an earlier comparator decides', () => {
+        const warn = vi.fn()
+        const byDateThenHref = byOrderDate({ warn })
+        const byRank = (a, b) => a.meta.rank - b.meta.rank
+        const ranked = [page('b', { rank: 2, date: 'soon' }), page('a', { rank: 1, date: 'soon' })]
+        expect(hrefs(ranked.sort((a, b) => byRank(a, b) || byDateThenHref(a, b)))).toEqual(['/a.html', '/b.html'])
+        expect(warn).not.toHaveBeenCalled()
+    })
+
+    it('does not throw for items that are no pages', () => {
+        expect(() => [null, page('a'), undefined, {}, 'text'].sort(byOrderDate({ warn: vi.fn() }))).not.toThrow()
+    })
+
+    it('warns through console.warn by default', () => {
+        const spy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+        ;[page('a', { createdAt: 'nope' }), page('b', { createdAt: '2024-01-01' })].sort(byOrderDate())
+        expect(spy).toHaveBeenCalledWith(`/a.html: ignoring createdAt "nope", ${HINT}`)
+        spy.mockRestore()
     })
 })

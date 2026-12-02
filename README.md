@@ -175,7 +175,7 @@ process.exit(result ? 0 : 1)
 
 ## 🧩 Shared helpers (subpath exports)
 
-Since 1.7.0 the helpers that Nera plugins, core and the tools used to copy from each other live here, one subpath per family (1.8.0 added `/html` to `/pages`, 1.9.0 `/files`). Import them from the subpath, never write a local copy. The `.` export above is unchanged. None of them prints unless that is its job (the logger, `pageDate`'s warning), reads globals beyond a `cwd` default of `process.cwd()`, or calls `process.exit`.
+Since 1.7.0 the helpers that Nera plugins, core and the tools used to copy from each other live here, one subpath per family (1.8.0 added `/html` to `/pages`, 1.9.0 `/files`, 1.11.0 the page-order rule: `orderDate`, `byOrderDate`, `byValue`). Import them from the subpath, never write a local copy. The `.` export above is unchanged. None of them prints unless that is its job (the logger, the warnings of `pageDate` and `orderDate`), reads globals beyond a `cwd` default of `process.cwd()`, or calls `process.exit`.
 
 | Subpath | Exports |
 |---|---|
@@ -186,8 +186,8 @@ Since 1.7.0 the helpers that Nera plugins, core and the tools used to copy from 
 | `@nera-static/plugin-utils/guard` | `satisfiesFloor`, `coreVersion`, `assertCoreVersion`, `GET_ASSETS_CORE` |
 | `@nera-static/plugin-utils/html` | `escapeHtml`, `escapeXml`, `escapeRegExp` |
 | `@nera-static/plugin-utils/lang` | `siteLang`, `pageLang`, `siteLanguages`, `isLanguageMap`, `localize` |
-| `@nera-static/plugin-utils/dates` | `toDate`, `formatW3C`, `PUBLISHED_KEYS`, `UPDATED_KEYS`, `pageDate`, `byDate` |
-| `@nera-static/plugin-utils/sort` | `byString`, `byHref` |
+| `@nera-static/plugin-utils/dates` | `toDate`, `formatW3C`, `PUBLISHED_KEYS`, `UPDATED_KEYS`, `pageDate`, `orderDate`, `byDate`, `byOrderDate` |
+| `@nera-static/plugin-utils/sort` | `byString`, `byHref`, `byValue` |
 | `@nera-static/plugin-utils/urls` | `resolveOrigin`, `encodePath`, `joinUrl`, `siteUrl`, `normalizeBasePath`, `withBasePath`, `stripBasePath`, `hasScheme`, `isInside`, `srcsetUrls`, `mapSrcset` |
 | `@nera-static/plugin-utils/frontmatter` | `FRONTMATTER_OPTIONS`, `splitFrontmatter` |
 | `@nera-static/plugin-utils/glob` | `matchesPattern`, `matchesAny`, `IGNORE_FILE`, `readIgnoreList`, `isIgnoredAsset` |
@@ -493,19 +493,30 @@ The date in W3C Datetime form, in UTC: `YYYY-MM-DD` for UTC midnight, else `YYYY
 
 `['updated', 'updatedAt', 'lastmod', 'dateModified']`, frozen: the keys `pageDate(meta, 'updated')` tries, in order.
 
-**`createdAt` is in neither list**: core fills it from the file's birth time when the frontmatter has no date, and CI stamps every file alike. A caller that wants it as a fallback for sorting passes it to `byDate` itself.
+**`createdAt` is in neither list**: core fills it from the file's birth time when the frontmatter has no date, and CI stamps every file alike. A caller that wants it as a fallback for sorting uses `orderDate` or `byOrderDate`.
 
 #### `pageDate(meta, kind: 'published' | 'updated', { warn = console.warn } = {}): Date | null`
 
 The first key of the list for `kind` whose value is a usable date; `null` when none is. A present value that is no date warns once (`<href>: ignoring <key> <value>, expected a date like …`) and the next key is tried; an absent, `null` or blank value is skipped silently, and so is a boolean (`published: false` is a draft flag, not a mistyped date; since 1.11.0). Pass your logger's `warn`. Any other `kind` throws a `TypeError`.
+
+#### `orderDate(meta, { warn = console.warn } = {}): Date | null`
+
+The date a page is **ordered** by (since 1.11.0): its published date (`pageDate(meta, 'published')`), else `createdAt`; `null` for a page with neither. A `createdAt` that is no date warns in `pageDate`'s wording (`<href>: ignoring createdAt <value>, expected a date like …`), unless it is absent, `null`, or the very value of `date`: core copies `date` into `createdAt` when the frontmatter has none, and `pageDate` has named that value already. Nothing is remembered between calls, so a caller that needs a page's date more than once keeps it; for sorting, use `byOrderDate`.
+
+#### `byOrderDate({ descending = false, warn = console.warn } = {}): (a, b) => number`
+
+The page-order rule every plugin shares (since 1.11.0), as a comparator over pages (`{ meta }`) or metas: by `orderDate`, oldest first, newest first with `descending`; pages without a usable date **last in both directions**; pages of the same moment, and the undated ones, by `href` (`byHref`, ascending in both directions). Total for pages with distinct hrefs, so the result never depends on the order core hands the pages over in.
+
+A page's date is read **once per comparator**, and only when two pages get as far as the date: a page warns once per unreadable value however many lists it is sorted in, and a date nothing is ordered by never warns. So make one comparator per build and reuse it, and chain it behind a first criterion with `||`.
 
 #### `byDate(get, { descending = false } = {}): (a, b) => number`
 
 A comparator for `Array.prototype.sort`: `get(item)` returns the item's date in any form `toDate` takes. Oldest first, newest first with `descending`; items without a usable date go **last in both directions**. Equal dates give `0`, so chain a tie-break (`byDate(get)(a, b) || byHref(a, b)`). Throws a `TypeError` when `get` is not a function.
 
 ```js
-import { byDate, formatW3C, pageDate, toDate } from '@nera-static/plugin-utils/dates'
+import { byDate, byOrderDate, formatW3C, orderDate, pageDate, toDate } from '@nera-static/plugin-utils/dates'
 import { createLogger } from '@nera-static/plugin-utils/log'
+import { byValue } from '@nera-static/plugin-utils/sort'
 
 toDate('2026-10-01')                    // 2026-10-01T00:00:00.000Z
 toDate('2026-10-01 09:30')              // 2026-10-01T09:30:00.000Z (UTC)
@@ -522,6 +533,18 @@ pageDate({ href: '/a.html', date: '2026-02-30', published: '2026-10-01' }, 'publ
 
 pagesData.sort(byDate((page) => page.meta.date, { descending: true }))
 // newest first, pages without a date at the end
+
+orderDate({ href: '/a.html', published: false, createdAt: '2026-10-01' }, { warn: log.warn })
+// 2026-10-01T00:00:00.000Z, no warning: a boolean is a draft flag
+
+// Newest first by published date, else createdAt; undated last; then by href.
+pagesData.sort(byOrderDate({ descending: true, warn: log.warn }))
+
+// A frontmatter key first, then the page-order rule. One byOrderDate for
+// the whole build: each page's date is read, and warned about, once.
+const byPageOrder = byOrderDate({ warn: log.warn })
+const byWeight = byValue((page) => page.meta.weight)
+pagesData.sort((a, b) => byWeight(a, b) || byPageOrder(a, b))
 ```
 
 ### `/sort` — locale-free comparators
@@ -536,11 +559,18 @@ Two strings by code unit; a non-string compares as `''` and sorts first.
 
 Two pages (`{ meta }`) or two metas by `href` (`x.meta?.href ?? x.href`), as `byString`.
 
+#### `byValue(get, { descending = false } = {}): (a, b) => number`
+
+A comparator by a value of mixed kinds (since 1.11.0), such as a frontmatter key that holds numbers on some pages and text on others: `get(item)` returns the item's value. **Numbers first**, by size: a number and whatever `Number()` reads as one (`'10'`, so 2 comes before 10; `true` as 1; `false` and `''` as 0; a `Date` as its time). **Then text** (`String(value)`), by code unit as `byString`. `descending` reverses both; items whose value is `undefined` or `null` go **last in both directions**. A number never compares as text, so the order is total and does not depend on the order of the input. Equal values give `0`, so chain a tie-break (`byValue(get)(a, b) || byHref(a, b)`, or `byOrderDate` of `/dates` for the page-order rule). Throws a `TypeError` when `get` is not a function.
+
 ```js
-import { byHref, byString } from '@nera-static/plugin-utils/sort'
+import { byHref, byString, byValue } from '@nera-static/plugin-utils/sort'
 
 ['b', 'B', 'a', 'ä'].sort(byString)    // ['B', 'a', 'b', 'ä']
 pagesData.sort(byHref)                 // by meta.href
+
+[10, 'intro', '9', undefined, '1a'].sort(byValue((value) => value))
+// ['9', 10, '1a', 'intro', undefined]
 ```
 
 ### `/urls` — origin, absolute URLs, `base_path`, containment, `srcset`
