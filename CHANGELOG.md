@@ -5,6 +5,44 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.0] - 2026-12-02
+
+The page-order rule, once. Four plugins (`page-pagination`,
+`popular-content`, `simple-page-list`, `tags`) each wrote "published date,
+else `createdAt`, then `href`" and a comparator for mixed values under a
+name of their own; they import these instead.
+
+### Added
+
+-   **`@nera-static/plugin-utils/dates`**: `orderDate(meta, { warn })`, the
+    date a page is ordered by: its published date (`pageDate(meta,
+    'published')`), else `createdAt`, `null` without either. A `createdAt`
+    that is no date warns in `pageDate`'s wording (`<href>: ignoring
+    createdAt <value>, expected a date like …`), unless it is absent, `null`
+    or the value of `date` itself, which core copies into `createdAt` and
+    `pageDate` has named already
+-   **`@nera-static/plugin-utils/dates`**: `byOrderDate({ descending, warn
+    })`, the comparator for pages (`{ meta }`) or metas built on it: oldest
+    first (newest first with `descending`), pages without a usable date last
+    in both directions, pages of the same moment by `href`. A page's date is
+    read once per comparator and only when the date decides, so a page warns
+    once however many lists it is sorted in
+-   **`@nera-static/plugin-utils/sort`**: `byValue(get, { descending })`, a
+    comparator for a value of mixed kinds: numbers and whatever `Number()`
+    reads as one first, by size (`'10'` after `9`), then every other value as
+    text by code unit, `undefined` and `null` last in both directions. A
+    number never compares as text, so the order is total: `'9'`, `'10'` and
+    `'1a'` have one order, whatever order they arrive in
+
+### Changed
+
+-   **`pageDate` no longer warns about a boolean.** `published: false` (or
+    `true`), the draft flag of many sites, is not a mistyped date: the value
+    is skipped silently and the next key is tried, as for an absent one.
+    Every other value that is no date warns as before. Plugins that read
+    dates through `pageDate` (feed, sitemap, structured-data and the four
+    above) print one warning less per such page; no date and no order changes
+
 ## [1.10.0] - 2026-12-01
 
 ### Added
