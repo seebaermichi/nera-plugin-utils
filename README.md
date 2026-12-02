@@ -501,7 +501,7 @@ The first key of the list for `kind` whose value is a usable date; `null` when n
 
 #### `orderDate(meta, { warn = console.warn } = {}): Date | null`
 
-The date a page is **ordered** by (since 1.11.0): its published date (`pageDate(meta, 'published')`), else `createdAt`; `null` for a page with neither. A `createdAt` that is no date warns in `pageDate`'s wording (`<href>: ignoring createdAt <value>, expected a date like …`), unless it is absent, `null`, or the very value of `date`: core copies `date` into `createdAt` when the frontmatter has none, and `pageDate` has named that value already. Nothing is remembered between calls, so a caller that needs a page's date more than once keeps it; for sorting, use `byOrderDate`.
+The date a page is **ordered** by (since 1.11.0): its published date (`pageDate(meta, 'published')`), else `createdAt`; `null` for a page with neither. A `createdAt` that is no date warns in `pageDate`'s wording (`<href>: ignoring createdAt <value>, expected a date like …`), unless it is absent, `null`, or the very value of `date` that `pageDate` has just warned about: core copies `date` into `createdAt` when the frontmatter has none, and one value gets one warning. A boolean is a draft flag under the published keys only: `date: true` arrives as `createdAt: true`, `pageDate` says nothing about it, so `orderDate` warns `ignoring createdAt true`. Nothing is remembered between calls, so a caller that needs a page's date more than once keeps it; for sorting, use `byOrderDate`.
 
 #### `byOrderDate({ descending = false, warn = console.warn } = {}): (a, b) => number`
 

@@ -19,8 +19,10 @@ name of their own; they import these instead.
     'published')`), else `createdAt`, `null` without either. A `createdAt`
     that is no date warns in `pageDate`'s wording (`<href>: ignoring
     createdAt <value>, expected a date like …`), unless it is absent, `null`
-    or the value of `date` itself, which core copies into `createdAt` and
-    `pageDate` has named already
+    or the value of `date` itself that `pageDate` has just warned about
+    (core copies `date` into `createdAt`; one value, one warning). A boolean
+    `createdAt` always warns: `date: true` arrives as `createdAt: true`, and
+    `pageDate` is silent about a boolean
 -   **`@nera-static/plugin-utils/dates`**: `byOrderDate({ descending, warn
     })`, the comparator for pages (`{ meta }`) or metas built on it: oldest
     first (newest first with `descending`), pages without a usable date last
@@ -41,7 +43,9 @@ name of their own; they import these instead.
     is skipped silently and the next key is tried, as for an absent one.
     Every other value that is no date warns as before. Plugins that read
     dates through `pageDate` (feed, sitemap, structured-data and the four
-    above) print one warning less per such page; no date and no order changes
+    above) print one warning less per such page; no date and no order
+    changes. A boolean `date` that core copied into `createdAt` (`date: true`)
+    still gets its one warning from `orderDate`, as `ignoring createdAt true`
 
 ## [1.10.0] - 2026-12-01
 

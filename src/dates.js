@@ -108,6 +108,10 @@ function ignoring(meta, key, value) {
 const isAbsent = (value) => value === undefined || value === null
     || (typeof value === 'string' && value.trim() === '')
 
+// What `pageDate` passes over without a word under one of its keys: an
+// absent value, and a boolean (`published: false`, the draft flag).
+const isSkipped = (value) => isAbsent(value) || typeof value === 'boolean'
+
 /**
  * A page's published or updated date: the first key of `PUBLISHED_KEYS`
  * resp. `UPDATED_KEYS` whose value is a usable date (see `toDate`), or
@@ -129,7 +133,7 @@ export function pageDate(meta, kind, { warn = console.warn } = {}) {
     }
     for (const key of KEYS[kind]) {
         const value = meta?.[key]
-        if (isAbsent(value) || typeof value === 'boolean') continue
+        if (isSkipped(value)) continue
         const date = toDate(value)
         if (date) return date
         warn(ignoring(meta, key, value))
@@ -145,10 +149,13 @@ export function pageDate(meta, kind, { warn = console.warn } = {}) {
  *
  * A `createdAt` that is not a usable date (see `toDate`) warns in
  * `pageDate`'s wording (`<href>: ignoring createdAt <value>, …`), unless it
- * is absent or `null`, or the very value of `date`: core copies `date` into
- * `createdAt` when the frontmatter has none, and `pageDate` has named that
- * value already. Nothing is remembered: a caller that reads a page more
- * than once keeps the result, or sorts with `byOrderDate`.
+ * is absent or `null`, or the very value of `date` that `pageDate` has
+ * just warned about: core copies `date` into `createdAt` when the
+ * frontmatter has none, and one value gets one warning. A value `pageDate`
+ * skips silently under `date` is not named yet, so it warns here: a
+ * boolean (`date: true` arrives as `createdAt: true`) is no draft flag
+ * under `createdAt`. Nothing is remembered: a caller that reads a page
+ * more than once keeps the result, or sorts with `byOrderDate`.
  *
  * @param {object | undefined | null} meta the page's `meta`
  * @param {{ warn?: (message: string) => void }} [options]
@@ -160,7 +167,9 @@ export function orderDate(meta, { warn = console.warn } = {}) {
 
     const createdAt = meta?.createdAt
     const created = toDate(createdAt)
-    if (!created && createdAt !== undefined && createdAt !== null && createdAt !== meta.date) {
+    // `pageDate` warned about `date` unless it skipped the value silently.
+    const named = createdAt === meta?.date && !isSkipped(createdAt)
+    if (!created && createdAt !== undefined && createdAt !== null && !named) {
         warn(ignoring(meta, 'createdAt', createdAt))
     }
     return created

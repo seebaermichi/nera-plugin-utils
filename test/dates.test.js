@@ -296,6 +296,7 @@ describe('byDate', () => {
     })
 })
 
+const LIST = [2024, 1, 7]
 const HINT = 'expected a date like 2026-10-01 or 2026-10-01T09:30:00Z'
 
 describe('orderDate', () => {
@@ -358,6 +359,34 @@ describe('orderDate', () => {
         })
     })
 
+    // `pageDate` skips a boolean silently, so nothing has named it yet.
+    it('warns once, about createdAt, when a boolean date was copied into it', () => {
+        expect(read({ date: true, createdAt: true })).toEqual({
+            date: null,
+            warnings: [`/a.html: ignoring createdAt true, ${HINT}`],
+        })
+    })
+
+    it('warns about a boolean createdAt next to the draft flag', () => {
+        expect(read({ published: false, createdAt: false }).warnings)
+            .toEqual([`/a.html: ignoring createdAt false, ${HINT}`])
+        expect(read({ date: false, createdAt: false }).warnings)
+            .toEqual([`/a.html: ignoring createdAt false, ${HINT}`])
+    })
+
+    it.each([
+        ['other text', 'not-a-date', '"not-a-date"'],
+        ['a number', 20240107, '20240107'],
+        ['a list', LIST, '[2024,1,7]'],
+    ])('warns once in total when the unreadable date copied into createdAt is %s', (_, value, shown) => {
+        expect(read({ date: value, createdAt: value }).warnings)
+            .toEqual([`/a.html: ignoring date ${shown}, ${HINT}`])
+    })
+
+    it('warns about a blank createdAt even when date is the same blank text', () => {
+        expect(read({ date: '', createdAt: '' }).warnings).toEqual([`/a.html: ignoring createdAt "", ${HINT}`])
+    })
+
     it('warns about an unreadable date and an unreadable createdAt of its own, each once', () => {
         expect(read({ date: 'soon', createdAt: 'later' }).warnings).toEqual([
             `/a.html: ignoring date "soon", ${HINT}`,
@@ -374,6 +403,9 @@ describe('orderDate', () => {
         expect(read({ published: false, createdAt: '2024-01-02' }))
             .toEqual({ date: '2024-01-02T00:00:00.000Z', warnings: [] })
         expect(read({ published: true })).toEqual({ date: null, warnings: [] })
+        expect(read({ published: false })).toEqual({ date: null, warnings: [] })
+        expect(read({ date: false, datePublished: true, published: false, createdAt: null }))
+            .toEqual({ date: null, warnings: [] })
     })
 
     it('names a page without href in the createdAt warning', () => {
