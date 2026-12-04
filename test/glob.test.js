@@ -1,7 +1,7 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { tempDir } from '@nera-static/test-utils'
 import { IGNORE_FILE, isIgnoredAsset, matchesAny, matchesPattern, readIgnoreList } from '../src/glob.js'
 
 describe('matchesPattern', () => {
@@ -52,11 +52,7 @@ describe('readIgnoreList', () => {
     let cwd
 
     beforeEach(() => {
-        cwd = mkdtempSync(path.join(tmpdir(), 'plugin-utils-glob-'))
-    })
-
-    afterEach(() => {
-        rmSync(cwd, { recursive: true, force: true })
+        cwd = tempDir('plugin-utils-glob-')
     })
 
     it('is [] without a .neraignore', () => {
@@ -70,13 +66,8 @@ describe('readIgnoreList', () => {
 
     it('reads from process.cwd() by default', () => {
         writeFileSync(path.join(cwd, IGNORE_FILE), 'drafts\n')
-        const previous = process.cwd()
-        process.chdir(cwd)
-        try {
-            expect(readIgnoreList()).toEqual(['drafts'])
-        } finally {
-            process.chdir(previous)
-        }
+        vi.spyOn(process, 'cwd').mockReturnValue(cwd)
+        expect(readIgnoreList()).toEqual(['drafts'])
     })
 })
 

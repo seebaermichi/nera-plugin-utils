@@ -180,9 +180,9 @@ describe('pluginPackage', () => {
     })
 
     it('names the spec and the accepted forms in its message', () => {
-        expect(() => pluginPackage('@other/plugin-x')).toThrow(
-            /"@other\/plugin-x" is not a Nera plugin\. Give an official plugin as `<name>`, `plugin-<name>` or `@nera-static\/plugin-<name>`/,
-        )
+        const message = () => pluginPackage('@other/plugin-x')
+        expect(message).toThrow(/"@other\/plugin-x" is not a Nera plugin\./)
+        expect(message).toThrow(/Give an official plugin as `<name>`, `plugin-<name>` or `@nera-static\/plugin-<name>`/)
     })
 })
 

@@ -1,7 +1,6 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { describe, it, expect, beforeEach } from 'vitest'
 import path from 'node:path'
+import { tempDir, useSiteCwd, writeFiles } from '@nera-static/test-utils'
 import {
     resolveOrigin,
     encodePath,
@@ -20,18 +19,10 @@ describe('resolveOrigin', () => {
     let cwd
 
     beforeEach(() => {
-        cwd = mkdtempSync(path.join(tmpdir(), 'plugin-utils-urls-'))
+        cwd = tempDir('plugin-utils-urls-')
     })
 
-    afterEach(() => {
-        rmSync(cwd, { recursive: true, force: true })
-    })
-
-    const write = (relative, content) => {
-        const file = path.join(cwd, relative)
-        mkdirSync(path.dirname(file), { recursive: true })
-        writeFileSync(file, content)
-    }
+    const write = (relative, content) => writeFiles(cwd, { [relative]: content })
 
     it('takes app.origin, trimmed of whitespace and trailing slashes', () => {
         expect(resolveOrigin({ cwd, app: { origin: ' https://ex.com/ ' } })).toBe('https://ex.com')
@@ -270,7 +261,13 @@ describe('isInside', () => {
     })
 
     it('resolves relative paths against the working directory', () => {
-        expect(isInside('assets', path.resolve('assets', 'a.png'))).toBe(true)
+        // A stubbed cwd, so the expectation holds only if isInside resolves
+        // against process.cwd(): the same absolute path outside it is not inside.
+        const site = useSiteCwd()
+        const elsewhere = tempDir('plugin-utils-urls-')
+        expect(isInside('assets', path.join(site, 'assets', 'a.png'))).toBe(true)
+        expect(isInside('assets', path.join(elsewhere, 'assets', 'a.png'))).toBe(false)
+        expect(isInside(path.join(site, 'assets'), 'assets/a.png')).toBe(true)
     })
 })
 

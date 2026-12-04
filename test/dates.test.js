@@ -423,24 +423,26 @@ describe('orderDate', () => {
 })
 
 describe('byOrderDate', () => {
-    const page = (name, meta = {}) => ({ meta: { href: `/${name}.html`, ...meta } })
+    // A pagesData item (named apart from test-utils' `page`, which reads built HTML).
+    const entry = (name, meta = {}) => ({ meta: { href: `/${name}.html`, ...meta } })
     const hrefs = (items) => items.map((item) => (item.meta ?? item).href)
     // Every order of the input gives the same result.
     const permutations = (items) => (items.length < 2
         ? [items]
         : items.flatMap((item, index) => permutations(items.toSpliced(index, 1)).map((rest) => [item, ...rest])))
     const sortedAll = (items, options) => {
-        const results = permutations(items).map((order) => hrefs(order.sort(byOrderDate({ warn: vi.fn(), ...options }))))
+        const results = permutations(items)
+            .map((order) => hrefs(order.sort(byOrderDate({ warn: vi.fn(), ...options }))))
         expect(new Set(results.map((result) => result.join())).size).toBe(1)
         return results[0]
     }
 
     const pages = [
-        page('created', { createdAt: '2024-03-01' }),
-        page('dated', { date: '2024-01-01', createdAt: '2024-12-01' }),
-        page('published', { datePublished: '2024-02-01T10:00:00+02:00' }),
-        page('none-b'),
-        page('none-a', { createdAt: 'nope' }),
+        entry('created', { createdAt: '2024-03-01' }),
+        entry('dated', { date: '2024-01-01', createdAt: '2024-12-01' }),
+        entry('published', { datePublished: '2024-02-01T10:00:00+02:00' }),
+        entry('none-b'),
+        entry('none-a', { createdAt: 'nope' }),
     ]
 
     it('orders oldest first, pages without a date last, by href', () => {
@@ -457,9 +459,9 @@ describe('byOrderDate', () => {
 
     it('orders pages of the same moment by href, in both directions', () => {
         const same = [
-            page('c', { date: '2024-01-01' }),
-            page('a', { createdAt: '2024-01-01T00:00:00Z' }),
-            page('b', { published: utc(2024, 1, 1) }),
+            entry('c', { date: '2024-01-01' }),
+            entry('a', { createdAt: '2024-01-01T00:00:00Z' }),
+            entry('b', { published: utc(2024, 1, 1) }),
         ]
         expect(sortedAll(same)).toEqual(['/a.html', '/b.html', '/c.html'])
         expect(sortedAll(same, { descending: true })).toEqual(['/a.html', '/b.html', '/c.html'])
@@ -473,7 +475,7 @@ describe('byOrderDate', () => {
     it('reads a page once, however often it is compared and in however many lists', () => {
         const warn = vi.fn()
         const compare = byOrderDate({ warn })
-        const many = ['e', 'c', 'a', 'd', 'b'].map((name) => page(name, { date: 'soon', createdAt: 'later' }))
+        const many = ['e', 'c', 'a', 'd', 'b'].map((name) => entry(name, { date: 'soon', createdAt: 'later' }))
         many.toSorted(compare)
         many.toReversed().sort(compare)
         expect(warn).toHaveBeenCalledTimes(10)
@@ -484,18 +486,18 @@ describe('byOrderDate', () => {
         const warn = vi.fn()
         const byDateThenHref = byOrderDate({ warn })
         const byRank = (a, b) => a.meta.rank - b.meta.rank
-        const ranked = [page('b', { rank: 2, date: 'soon' }), page('a', { rank: 1, date: 'soon' })]
+        const ranked = [entry('b', { rank: 2, date: 'soon' }), entry('a', { rank: 1, date: 'soon' })]
         expect(hrefs(ranked.sort((a, b) => byRank(a, b) || byDateThenHref(a, b)))).toEqual(['/a.html', '/b.html'])
         expect(warn).not.toHaveBeenCalled()
     })
 
     it('does not throw for items that are no pages', () => {
-        expect(() => [null, page('a'), undefined, {}, 'text'].sort(byOrderDate({ warn: vi.fn() }))).not.toThrow()
+        expect(() => [null, entry('a'), undefined, {}, 'text'].sort(byOrderDate({ warn: vi.fn() }))).not.toThrow()
     })
 
     it('warns through console.warn by default', () => {
         const spy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-        ;[page('a', { createdAt: 'nope' }), page('b', { createdAt: '2024-01-01' })].sort(byOrderDate())
+        ;[entry('a', { createdAt: 'nope' }), entry('b', { createdAt: '2024-01-01' })].sort(byOrderDate())
         expect(spy).toHaveBeenCalledWith(`/a.html: ignoring createdAt "nope", ${HINT}`)
         spy.mockRestore()
     })

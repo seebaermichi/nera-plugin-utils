@@ -1,10 +1,10 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { GET_ASSETS_CORE, assertCoreVersion, coreVersion, satisfiesFloor } from '../src/guard.js'
 import * as subpath from '@nera-static/plugin-utils/guard'
+import { tempDir } from '@nera-static/test-utils'
 
 describe('/guard subpath', () => {
     it('exports the same functions as src/guard.js', () => {
@@ -66,11 +66,7 @@ describe('coreVersion and assertCoreVersion against a site', () => {
     let root
 
     beforeEach(() => {
-        root = mkdtempSync(path.join(tmpdir(), 'plugin-utils-guard-'))
-    })
-
-    afterEach(() => {
-        rmSync(root, { recursive: true, force: true })
+        root = tempDir('plugin-utils-guard-')
     })
 
     // A fake `@nera-static/core` installed under `<root>/<dir>/node_modules`.
@@ -128,13 +124,8 @@ describe('coreVersion and assertCoreVersion against a site', () => {
 
         it('defaults cwd to process.cwd()', () => {
             const cwd = installCore('site', '4.13.2')
-            const before = process.cwd()
-            process.chdir(cwd)
-            try {
-                expect(coreVersion()).toBe('4.13.2')
-            } finally {
-                process.chdir(before)
-            }
+            vi.spyOn(process, 'cwd').mockReturnValue(cwd)
+            expect(coreVersion()).toBe('4.13.2')
         })
     })
 
