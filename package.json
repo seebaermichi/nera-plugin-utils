@@ -1,45 +1,9 @@
 {
     "name": "@nera-static/plugin-utils",
-    "version": "1.11.0",
+    "version": "1.12.0",
     "description": "Shared helpers for Nera plugins and tools: config loading, template publishing, and subpath exports for values, logging, languages, dates, URLs and base_path, escaping, frontmatter, globs, package names, pages and file listing",
     "main": "index.js",
     "type": "module",
-    "repository": {
-        "type": "git",
-        "url": "git+https://github.com/seebaermichi/nera-plugin-utils.git"
-    },
-    "bugs": {
-        "url": "https://github.com/seebaermichi/nera-plugin-utils/issues"
-    },
-    "homepage": "https://github.com/seebaermichi/nera-plugin-utils#readme",
-    "keywords": [
-        "nera",
-        "static-site-generator",
-        "plugin",
-        "utils",
-        "yaml",
-        "templates"
-    ],
-    "author": "Michael Becker",
-    "license": "MIT",
-    "publishConfig": {
-        "access": "public"
-    },
-    "dependencies": {
-        "js-yaml": "^5.2.2"
-    },
-    "devDependencies": {
-        "eslint": "^10.8.0",
-        "husky": "^9.1.7",
-        "vitest": "^5.0.0",
-        "yaml": "^2.4.1"
-    },
-    "scripts": {
-        "test": "vitest",
-        "lint": "eslint .",
-        "lint:fix": "eslint . --fix",
-        "prepare": "husky"
-    },
     "exports": {
         ".": "./index.js",
         "./values": "./src/values.js",
@@ -57,12 +21,49 @@
         "./pages": "./src/pages.js",
         "./files": "./src/files.js"
     },
+    "scripts": {
+        "lint": "nera-stan",
+        "test": "vitest run",
+        "test:watch": "vitest",
+        "prepare": "husky"
+    },
     "files": [
         "index.js",
         "src",
         "CHANGELOG.md"
     ],
+    "keywords": [
+        "nera",
+        "static-site-generator",
+        "plugin",
+        "utils",
+        "yaml",
+        "templates"
+    ],
+    "author": "Michael Becker",
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/seebaermichi/nera-plugin-utils.git"
+    },
+    "bugs": {
+        "url": "https://github.com/seebaermichi/nera-plugin-utils/issues"
+    },
+    "homepage": "https://github.com/seebaermichi/nera-plugin-utils#readme",
+    "publishConfig": {
+        "access": "public"
+    },
     "engines": {
-        "node": ">=20.0.0"
+        "node": ">=22.12.0"
+    },
+    "dependencies": {
+        "js-yaml": "^5.2.2"
+    },
+    "devDependencies": {
+        "@nera-static/stan": "^1.3.0",
+        "@nera-static/test-utils": "^1.1.1",
+        "husky": "^9.1.7",
+        "vitest": "^5.0.0",
+        "yaml": "^2.4.1"
     }
 }

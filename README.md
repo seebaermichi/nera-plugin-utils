@@ -814,8 +814,8 @@ process.exit(result ? 0 : 1)
 ## 🧪 Development
 
 ```bash
-npx vitest run      # single pass -- `npm test` is watch mode
-npm run lint
+npm test            # single pass; `npm run test:watch` watches
+npm run lint        # nera-stan, the Nera style check
 ```
 
 ---
@@ -828,7 +828,7 @@ for plugin development, the hook contract, and local setup.
 
 For this repo specifically:
 
-- `npx vitest run` and `npm run lint` must pass (`npm test` is watch mode).
+- `npm test` and `npm run lint` must pass.
 - Bump the version and update `CHANGELOG.md` **in the same commit** as the change.
 - Every plugin in the fleet depends on this package, so treat the exported
   function signatures as a public contract — changing one is a **major** bump.
@@ -844,7 +844,7 @@ Created and maintained by [@seebaermichi](https://github.com/seebaermichi)
 
 ## 🧩 Compatibility
 
-- **Node.js**: >= 20.0.0
+- **Node.js**: >= 22.12.0
 - **Runtime dependency**: `js-yaml ^5.2.2` only
 - **Nera**: no direct dependency on the generator — this package is used by
   plugins, not by the generator itself

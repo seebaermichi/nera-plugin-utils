@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.0] - 2026-12-04
+
+### Changed
+
+-   Requires Node.js 22.12.0 or later (was `>=20.0.0`), the floor
+    `@nera-static/core` already documents: every site runs core, so no site
+    loses anything. The package now lints with `@nera-static/stan`, the
+    check every Nera repo shares
+
 ## [1.11.0] - 2026-12-02
 
 The page-order rule, once. Four plugins (`page-pagination`,
