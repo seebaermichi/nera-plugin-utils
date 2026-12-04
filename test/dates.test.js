@@ -167,7 +167,7 @@ describe('pageDate', () => {
         expect(pageDate(meta, 'published', { warn })).toEqual(utc(2026, 10, 1))
         expect(warn).toHaveBeenCalledTimes(1)
         expect(warn).toHaveBeenCalledWith(
-            '/post.html: ignoring date "2026-02-30", expected a date like 2026-10-01 or 2026-10-01T09:30:00Z'
+            '/post.html: ignoring date "2026-02-30", expected a date like 2026-10-01 or 2026-10-01T09:30:00Z',
         )
     })
 
@@ -445,13 +445,13 @@ describe('byOrderDate', () => {
 
     it('orders oldest first, pages without a date last, by href', () => {
         expect(sortedAll(pages)).toEqual(
-            ['/dated.html', '/published.html', '/created.html', '/none-a.html', '/none-b.html']
+            ['/dated.html', '/published.html', '/created.html', '/none-a.html', '/none-b.html'],
         )
     })
 
     it('orders newest first with descending, pages without a date still last, by href ascending', () => {
         expect(sortedAll(pages, { descending: true })).toEqual(
-            ['/created.html', '/published.html', '/dated.html', '/none-a.html', '/none-b.html']
+            ['/created.html', '/published.html', '/dated.html', '/none-a.html', '/none-b.html'],
         )
     })
 

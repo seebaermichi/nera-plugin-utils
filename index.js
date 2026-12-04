@@ -161,12 +161,12 @@ export function publishTemplates({
     sourceDir,
     templateFiles,
     expectedPackageName,
-    force = false
+    force = false,
 }) {
     // Validate Nera project
     if (!validateNeraProject(expectedPackageName)) {
         console.error(
-            '❌ Please run this command from the root of your Nera project (where the plugin is installed).'
+            '❌ Please run this command from the root of your Nera project (where the plugin is installed).',
         )
         return false
     }
@@ -183,7 +183,7 @@ export function publishTemplates({
     if (fs.existsSync(destinationDir) && !force) {
         console.log(
             `⚠️ Templates already exist at ${destinationDir}. Skipping.\n` +
-                '    Re-run with --force to overwrite (this will discard your edits).'
+                '    Re-run with --force to overwrite (this will discard your edits).',
         )
         return true
     }
@@ -197,13 +197,13 @@ export function publishTemplates({
     // would leave a partial destination directory, which the skip above would
     // then treat as already published on the next run.
     const missing = filesToCopy.filter(
-        (templateFile) => !fs.existsSync(path.resolve(sourceDir, templateFile))
+        (templateFile) => !fs.existsSync(path.resolve(sourceDir, templateFile)),
     )
 
     if (missing.length > 0) {
         for (const templateFile of missing) {
             console.error(
-                `❌ Source template not found: ${path.resolve(sourceDir, templateFile)}`
+                `❌ Source template not found: ${path.resolve(sourceDir, templateFile)}`,
             )
         }
         return false
@@ -269,7 +269,7 @@ export function publishAllTemplates({
     pluginName,
     sourceDir,
     expectedPackageName,
-    force = false
+    force = false,
 }) {
     try {
         // Walk the whole tree: templates that `include partials/...` are
@@ -286,7 +286,7 @@ export function publishAllTemplates({
             sourceDir,
             templateFiles: pugFiles,
             expectedPackageName,
-            force
+            force,
         })
     } catch (error) {
         console.error(`❌ Error reading source directory: ${error.message}`)
@@ -314,11 +314,11 @@ export function publishAsset({
     sourceFile,
     targetPath,
     expectedPackageName,
-    force = false
+    force = false,
 }) {
     if (!validateNeraProject(expectedPackageName)) {
         console.error(
-            '❌ Please run this command from the root of your Nera project (where the plugin is installed).'
+            '❌ Please run this command from the root of your Nera project (where the plugin is installed).',
         )
         return false
     }
@@ -337,7 +337,7 @@ export function publishAsset({
     if (fs.existsSync(destPath) && !force) {
         console.log(
             `⚠️  ${shownPath} already exists — skipping.\n` +
-                '    Re-run with --force to overwrite (this will discard your edits).'
+                '    Re-run with --force to overwrite (this will discard your edits).',
         )
         return true
     }

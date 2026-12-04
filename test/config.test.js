@@ -130,7 +130,7 @@ describe('createConfigReader', () => {
         expect(reader.normalize(raw)).toEqual(reader.defaults())
         expect(warn).toHaveBeenCalledTimes(1)
         expect(warn).toHaveBeenCalledWith(
-            'config/sitemap.yaml: expected a mapping at the top level, using defaults'
+            'config/sitemap.yaml: expected a mapping at the top level, using defaults',
         )
     })
 
@@ -152,7 +152,7 @@ describe('createConfigReader', () => {
             expect(config.output).toBe('map.xml')
             expect(warn).toHaveBeenCalledTimes(1)
             expect(warn).toHaveBeenCalledWith(`config/sitemap.yaml: ignoring unknown key "${key}"`)
-        }
+        },
     )
 
     it('keeps the default for a null value (an empty key in YAML)', () => {
@@ -208,7 +208,7 @@ describe('createConfigReader', () => {
             reader.normalize({ output: 5 })
             expect(warn).toHaveBeenCalledTimes(1)
             expect(warn).toHaveBeenCalledWith(
-                'config/sitemap.yaml: invalid output 5, using "sitemap.xml"'
+                'config/sitemap.yaml: invalid output 5, using "sitemap.xml"',
             )
         })
 
@@ -244,7 +244,7 @@ describe('createConfigReader', () => {
             const { reader, warn } = make()
             expect(reader.ignore('labels.de', 'a mapping')).toBeUndefined()
             expect(warn).toHaveBeenCalledWith(
-                'config/sitemap.yaml: ignoring labels.de, expected a mapping'
+                'config/sitemap.yaml: ignoring labels.de, expected a mapping',
             )
         })
 
@@ -252,7 +252,7 @@ describe('createConfigReader', () => {
             const { reader, warn } = make()
             reader.unknown('texts.de.', 'title')
             expect(warn).toHaveBeenCalledWith(
-                'config/sitemap.yaml: ignoring unknown key texts.de."title"'
+                'config/sitemap.yaml: ignoring unknown key texts.de."title"',
             )
         })
 
@@ -260,7 +260,7 @@ describe('createConfigReader', () => {
             const { reader, warn } = make()
             reader.warn('ignoring exclude entries that are not non-empty strings')
             expect(warn).toHaveBeenCalledWith(
-                'config/sitemap.yaml: ignoring exclude entries that are not non-empty strings'
+                'config/sitemap.yaml: ignoring exclude entries that are not non-empty strings',
             )
         })
 

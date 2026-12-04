@@ -33,7 +33,7 @@ describe('createLogger', () => {
         createLogger('plugin-page-data', { sink: out })
             .page('/blog/a.html', 'unknown key "foo"', 'remove it or add it to config/page-data.yaml')
         expect(out.warn).toHaveBeenCalledWith(
-            '⚠️ plugin-page-data: /blog/a.html: unknown key "foo" — remove it or add it to config/page-data.yaml'
+            '⚠️ plugin-page-data: /blog/a.html: unknown key "foo" — remove it or add it to config/page-data.yaml',
         )
     })
 

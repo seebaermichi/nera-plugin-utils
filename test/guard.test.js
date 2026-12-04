@@ -54,7 +54,7 @@ describe('satisfiesFloor', () => {
         'is false for the unparseable %j',
         (version) => {
             expect(satisfiesFloor(version, '4.13.0')).toBe(false)
-        }
+        },
     )
 
     it.each([['4.13'], ['4.13.0-beta.1'], [''], [undefined]])('throws a TypeError for the floor %j', (floor) => {
@@ -154,17 +154,17 @@ describe('coreVersion and assertCoreVersion against a site', () => {
         it('throws for a too-old site core, naming plugin, version, need, why and the update', () => {
             const cwd = installCore('site', '4.12.0')
             expect(() =>
-                assertCoreVersion({ plugin: 'plugin-sitemap', need: '4.13.0', why: 'the getAssets hook', cwd })
+                assertCoreVersion({ plugin: 'plugin-sitemap', need: '4.13.0', why: 'the getAssets hook', cwd }),
             ).toThrow(
                 'plugin-sitemap: @nera-static/core 4.12.0 is too old; it needs >= 4.13.0 (the getAssets hook). ' +
-                    'Update with `npm update @nera-static/nera` (or `@nera-static/core`).'
+                    'Update with `npm update @nera-static/nera` (or `@nera-static/core`).',
             )
         })
 
         it('defaults need to the getAssets floor and why to the getAssets hook', () => {
             expect(GET_ASSETS_CORE).toBe('4.13.0')
             expect(() => assertCoreVersion({ plugin: 'plugin-feed', version: '4.12.9' })).toThrow(
-                /^plugin-feed: @nera-static\/core 4\.12\.9 is too old; it needs >= 4\.13\.0 \(the getAssets hook\)\./
+                /^plugin-feed: @nera-static\/core 4\.12\.9 is too old; it needs >= 4\.13\.0 \(the getAssets hook\)\./,
             )
         })
 
@@ -174,13 +174,13 @@ describe('coreVersion and assertCoreVersion against a site', () => {
                     plugin: 'plugin-code-blocks',
                     version: '4.12.0',
                     hint: '  Or set `assets: false` in config/code-blocks.yaml.\n',
-                })
+                }),
             ).toThrow(
                 new Error(
                     'plugin-code-blocks: @nera-static/core 4.12.0 is too old; it needs >= 4.13.0 (the getAssets hook). ' +
                         'Update with `npm update @nera-static/nera` (or `@nera-static/core`). ' +
-                        'Or set `assets: false` in config/code-blocks.yaml.'
-                )
+                        'Or set `assets: false` in config/code-blocks.yaml.',
+                ),
             )
         })
 

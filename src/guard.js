@@ -100,6 +100,6 @@ export function assertCoreVersion({
     throw new Error(
         `${plugin}: @nera-static/core ${version} is too old; it needs >= ${need} (${why}). ` +
             'Update with `npm update @nera-static/nera` (or `@nera-static/core`).' +
-            (extra && ` ${extra}`)
+            (extra && ` ${extra}`),
     )
 }

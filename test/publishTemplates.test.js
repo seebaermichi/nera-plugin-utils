@@ -5,7 +5,7 @@ import {
     unlinkSync,
     mkdirSync,
     rmSync,
-    existsSync
+    existsSync,
 } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
@@ -14,7 +14,7 @@ import {
     publishAllTemplates,
     publishAsset,
     resolveViewsDir,
-    resolveAssetsDir
+    resolveAssetsDir,
 } from '../index.js'
 
 const tempDir = resolve('./temp-test')
@@ -53,7 +53,7 @@ describe('validateNeraProject', () => {
     it('returns true for nera package', () => {
         writeFileSync(
             './package.json',
-            JSON.stringify({ name: 'nera-my-site' })
+            JSON.stringify({ name: 'nera-my-site' }),
         )
         expect(validateNeraProject()).toBe(true)
     })
@@ -61,7 +61,7 @@ describe('validateNeraProject', () => {
     it('returns false for non-nera package', () => {
         writeFileSync(
             './package.json',
-            JSON.stringify({ name: 'some-other-package' })
+            JSON.stringify({ name: 'some-other-package' }),
         )
         expect(validateNeraProject()).toBe(false)
     })
@@ -134,7 +134,7 @@ describe('publishTemplates', () => {
             pluginName: 'plugin-test',
             sourceDir: sourceDir,
             templateFiles: 'template.pug',
-            expectedPackageName: 'dummy'
+            expectedPackageName: 'dummy',
         })
 
         expect(result).toBe(true)
@@ -146,7 +146,7 @@ describe('publishTemplates', () => {
             pluginName: 'plugin-test',
             sourceDir: sourceDir,
             templateFiles: ['template.pug', 'nested.pug'],
-            expectedPackageName: 'dummy'
+            expectedPackageName: 'dummy',
         })
 
         expect(result).toBe(true)
@@ -160,7 +160,7 @@ describe('publishTemplates', () => {
         const result = publishTemplates({
             pluginName: 'plugin-test',
             sourceDir: sourceDir,
-            templateFiles: 'template.pug'
+            templateFiles: 'template.pug',
         })
 
         expect(result).toBe(false)
@@ -174,12 +174,12 @@ describe('publishTemplates', () => {
             pluginName: 'plugin-test',
             sourceDir: sourceDir,
             templateFiles: 'template.pug',
-            expectedPackageName: 'dummy'
+            expectedPackageName: 'dummy',
         })
 
         expect(result).toBe(true)
         expect(existsSync('./views/vendor/plugin-test/template.pug')).toBe(
-            false
+            false,
         )
     })
 
@@ -187,7 +187,7 @@ describe('publishTemplates', () => {
         mkdirSync('./views/vendor/plugin-test', { recursive: true })
         writeFileSync(
             './views/vendor/plugin-test/template.pug',
-            'div Customized by the user'
+            'div Customized by the user',
         )
 
         const result = publishTemplates({
@@ -195,12 +195,12 @@ describe('publishTemplates', () => {
             sourceDir: sourceDir,
             templateFiles: 'template.pug',
             expectedPackageName: 'dummy',
-            force: true
+            force: true,
         })
 
         expect(result).toBe(true)
         expect(
-            readFileSync('./views/vendor/plugin-test/template.pug', 'utf-8')
+            readFileSync('./views/vendor/plugin-test/template.pug', 'utf-8'),
         ).toBe('div Template content')
     })
 
@@ -211,7 +211,7 @@ describe('publishTemplates', () => {
             pluginName: 'plugin-test',
             sourceDir: sourceDir,
             templateFiles: 'does-not-exist.pug',
-            expectedPackageName: 'dummy'
+            expectedPackageName: 'dummy',
         })
 
         expect(result).toBe(false)
@@ -222,7 +222,7 @@ describe('publishTemplates', () => {
             pluginName: 'plugin-test',
             sourceDir: sourceDir,
             templateFiles: ['template.pug', 'does-not-exist.pug'],
-            expectedPackageName: 'dummy'
+            expectedPackageName: 'dummy',
         })
 
         expect(result).toBe(false)
@@ -240,15 +240,15 @@ describe('publishTemplates', () => {
             pluginName: 'plugin-test',
             sourceDir: sourceDir,
             templateFiles: 'template.pug',
-            expectedPackageName: 'dummy'
+            expectedPackageName: 'dummy',
         })
 
         expect(result).toBe(true)
         expect(
-            existsSync('./theme/views/vendor/plugin-test/template.pug')
+            existsSync('./theme/views/vendor/plugin-test/template.pug'),
         ).toBe(true)
         expect(existsSync('./views/vendor/plugin-test/template.pug')).toBe(
-            false
+            false,
         )
     })
 
@@ -261,15 +261,15 @@ describe('publishTemplates', () => {
             pluginName: 'plugin-test',
             sourceDir: sourceDir,
             templateFiles: 'template.pug',
-            expectedPackageName: 'dummy'
+            expectedPackageName: 'dummy',
         })
 
         expect(result).toBe(true)
         expect(
-            existsSync('./custom-views/vendor/plugin-test/template.pug')
+            existsSync('./custom-views/vendor/plugin-test/template.pug'),
         ).toBe(true)
         expect(
-            existsSync('./theme/views/vendor/plugin-test/template.pug')
+            existsSync('./theme/views/vendor/plugin-test/template.pug'),
         ).toBe(false)
     })
 })
@@ -307,7 +307,7 @@ describe('resolveViewsDir / resolveAssetsDir', () => {
         mkdirSync('./config', { recursive: true })
         writeFileSync(
             './config/app.yaml',
-            'folders:\n  views: ./v\n  assets: ./a\n'
+            'folders:\n  views: ./v\n  assets: ./a\n',
         )
 
         expect(resolveViewsDir()).toBe(resolve(testProjectDir, 'v'))
@@ -339,13 +339,13 @@ describe('publishAsset', () => {
             sourceFile: join(sourceDir, 'client.js'),
             targetPath: 'js/client.js',
             expectedPackageName: 'dummy',
-            ...extra
+            ...extra,
         })
 
     it('copies into root assets with no theme', () => {
         expect(publish()).toBe(true)
         expect(readFileSync('./assets/js/client.js', 'utf-8')).toBe(
-            'console.log("hi")'
+            'console.log("hi")',
         )
     })
 
@@ -371,7 +371,7 @@ describe('publishAsset', () => {
 
         expect(publish({ force: true })).toBe(true)
         expect(readFileSync('./assets/js/client.js', 'utf-8')).toBe(
-            'console.log("hi")'
+            'console.log("hi")',
         )
     })
 
@@ -386,8 +386,8 @@ describe('publishAsset', () => {
             publishAsset({
                 sourceFile: join(sourceDir, 'nope.js'),
                 targetPath: 'js/nope.js',
-                expectedPackageName: 'dummy'
-            })
+                expectedPackageName: 'dummy',
+            }),
         ).toBe(false)
     })
 })
@@ -429,18 +429,18 @@ describe('publishAllTemplates', () => {
         const result = publishAllTemplates({
             pluginName: 'plugin-test',
             sourceDir: sourceDir,
-            expectedPackageName: 'dummy'
+            expectedPackageName: 'dummy',
         })
 
         expect(result).toBe(true)
         expect(existsSync('./views/vendor/plugin-test/template1.pug')).toBe(
-            true
+            true,
         )
         expect(existsSync('./views/vendor/plugin-test/template2.pug')).toBe(
-            true
+            true,
         )
         expect(existsSync('./views/vendor/plugin-test/not-template.txt')).toBe(
-            false
+            false,
         )
     })
 
@@ -452,7 +452,7 @@ describe('publishAllTemplates', () => {
         const result = publishAllTemplates({
             pluginName: 'plugin-test',
             sourceDir: sourceDir,
-            expectedPackageName: 'dummy'
+            expectedPackageName: 'dummy',
         })
 
         expect(result).toBe(true)
@@ -462,7 +462,7 @@ describe('publishAllTemplates', () => {
         const result = publishAllTemplates({
             pluginName: 'plugin-test',
             sourceDir: './non-existent-dir',
-            expectedPackageName: 'dummy'
+            expectedPackageName: 'dummy',
         })
 
         expect(result).toBe(false)
@@ -482,19 +482,19 @@ describe('publishAllTemplates', () => {
         const result = publishAllTemplates({
             pluginName: 'plugin-test',
             sourceDir: sourceDir,
-            expectedPackageName: 'dummy'
+            expectedPackageName: 'dummy',
         })
 
         expect(result).toBe(true)
         expect(existsSync('./views/vendor/plugin-test/template1.pug')).toBe(
-            true
+            true,
         )
         expect(existsSync('./views/vendor/plugin-test/partials/x.pug')).toBe(
-            true
+            true,
         )
         expect(existsSync('./views/vendor/plugin-test/helper/y.pug')).toBe(true)
         expect(
-            existsSync('./views/vendor/plugin-test/partials/notes.txt')
+            existsSync('./views/vendor/plugin-test/partials/notes.txt'),
         ).toBe(false)
     })
 })

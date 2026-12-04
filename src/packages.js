@@ -121,7 +121,7 @@ export function pluginPackage(spec) {
         throw new TypeError(
             `${JSON.stringify(spec)} is not a Nera plugin. Give an official plugin as ` +
                 '`<name>`, `plugin-<name>` or `@nera-static/plugin-<name>` (e.g. `sitemap`); ' +
-                `the catalog is at ${CATALOG_URL}.`
+                `the catalog is at ${CATALOG_URL}.`,
         )
     }
     return { name, pkg }
