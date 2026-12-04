@@ -1,13 +1,7 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import {
-    writeFileSync,
-    readFileSync,
-    unlinkSync,
-    mkdirSync,
-    rmSync,
-    existsSync,
-} from 'node:fs'
-import { join, resolve } from 'node:path'
+import { describe, it, expect, beforeEach } from 'vitest'
+import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'node:fs'
+import { join } from 'node:path'
+import { tempDir, useSiteCwd, writeFiles } from '@nera-static/test-utils'
 import {
     validateNeraProject,
     publishTemplates,
@@ -17,52 +11,42 @@ import {
     resolveAssetsDir,
 } from '../index.js'
 
-const tempDir = resolve('./temp-test')
-const testProjectDir = join(tempDir, 'test-project')
-const sourceDir = join(tempDir, 'source')
+// Each test gets a fresh site as its stubbed `process.cwd()` (the functions
+// under test read it and resolve every path from it) and, where it publishes,
+// a plugin source directory beside it. `restoreMocks` in the vitest preset
+// puts the real cwd back after each test.
+let site
+let sourceDir
+
+// A path inside the current test's site.
+const at = (relative) => join(site, relative)
+
+// An empty directory inside the current test's site.
+const dir = (relative) => mkdirSync(at(relative), { recursive: true })
+
+const DUMMY_PACKAGE = JSON.stringify({ name: 'dummy' })
 
 describe('validateNeraProject', () => {
-    let originalCwd
-
     beforeEach(() => {
-        // Store original working directory
-        originalCwd = process.cwd()
-
-        // Create isolated test project directory
-        mkdirSync(testProjectDir, { recursive: true })
-
-        // Change to test directory
-        process.chdir(testProjectDir)
-    })
-
-    afterEach(() => {
-        // Return to original directory
-        process.chdir(originalCwd)
-
-        // Clean up test files
-        if (existsSync(tempDir)) {
-            rmSync(tempDir, { recursive: true })
-        }
+        site = useSiteCwd()
     })
 
     it('returns true for dummy package (test override)', () => {
-        writeFileSync('./package.json', JSON.stringify({ name: 'dummy' }))
+        writeFiles(site, { 'package.json': DUMMY_PACKAGE })
         expect(validateNeraProject()).toBe(true)
     })
 
     it('returns true for nera package', () => {
-        writeFileSync(
-            './package.json',
-            JSON.stringify({ name: 'nera-my-site' }),
-        )
+        writeFiles(site, {
+            'package.json': JSON.stringify({ name: 'nera-my-site' }),
+        })
         expect(validateNeraProject()).toBe(true)
     })
 
     it('returns false for non-nera package', () => {
-        writeFileSync(
-            './package.json',
-            JSON.stringify({ name: 'some-other-package' }),
-        )
+        writeFiles(site, {
+            'package.json': JSON.stringify({ name: 'some-other-package' }),
+        })
         expect(validateNeraProject()).toBe(false)
     })
 
@@ -71,7 +55,7 @@ describe('validateNeraProject', () => {
     })
 
     it('returns false when package.json is invalid JSON', () => {
-        writeFileSync('./package.json', 'invalid json')
+        writeFiles(site, { 'package.json': 'invalid json' })
         expect(validateNeraProject()).toBe(false)
     })
 
@@ -79,18 +63,20 @@ describe('validateNeraProject', () => {
         // Nine plugins ship `expectedPackageName: 'dummy'`, so before the
         // shape check a user whose site is named `my-blog` was refused by
         // all nine while standing in a perfectly valid Nera project.
-        writeFileSync('./package.json', JSON.stringify({ name: 'my-blog' }))
-        mkdirSync('./config', { recursive: true })
-        mkdirSync('./pages', { recursive: true })
-        writeFileSync('./config/app.yaml', 'lang: en')
+        writeFiles(site, {
+            'package.json': JSON.stringify({ name: 'my-blog' }),
+            'config/app.yaml': 'lang: en',
+        })
+        dir('pages')
 
         expect(validateNeraProject()).toBe(true)
     })
 
     it('still rejects an unrelated project that only has one marker', () => {
-        writeFileSync('./package.json', JSON.stringify({ name: 'my-blog' }))
-        mkdirSync('./config', { recursive: true })
-        writeFileSync('./config/app.yaml', 'lang: en')
+        writeFiles(site, {
+            'package.json': JSON.stringify({ name: 'my-blog' }),
+            'config/app.yaml': 'lang: en',
+        })
         // no pages/ directory
 
         expect(validateNeraProject()).toBe(false)
@@ -98,35 +84,12 @@ describe('validateNeraProject', () => {
 })
 
 describe('publishTemplates', () => {
-    let originalCwd
-
     beforeEach(() => {
-        // Store original working directory
-        originalCwd = process.cwd()
-
-        // Create isolated test project directory
-        mkdirSync(testProjectDir, { recursive: true })
-        mkdirSync(sourceDir, { recursive: true })
-
-        // Change to test directory
-        process.chdir(testProjectDir)
-
-        // Setup test environment with package.json
-        writeFileSync('./package.json', JSON.stringify({ name: 'dummy' }))
-
-        // Create test templates in source directory
-        writeFileSync(join(sourceDir, 'template.pug'), 'div Template content')
-        writeFileSync(join(sourceDir, 'nested.pug'), 'div Nested template')
-    })
-
-    afterEach(() => {
-        // Return to original directory
-        process.chdir(originalCwd)
-
-        // Clean up test files
-        if (existsSync(tempDir)) {
-            rmSync(tempDir, { recursive: true })
-        }
+        site = useSiteCwd({ 'package.json': DUMMY_PACKAGE })
+        sourceDir = writeFiles(tempDir('plugin-utils-source-'), {
+            'template.pug': 'div Template content',
+            'nested.pug': 'div Nested template',
+        })
     })
 
     it('publishes single template successfully', () => {
@@ -138,7 +101,9 @@ describe('publishTemplates', () => {
         })
 
         expect(result).toBe(true)
-        expect(existsSync('./views/vendor/plugin-test/template.pug')).toBe(true)
+        expect(existsSync(at('views/vendor/plugin-test/template.pug'))).toBe(
+            true,
+        )
     })
 
     it('publishes multiple templates successfully', () => {
@@ -150,12 +115,16 @@ describe('publishTemplates', () => {
         })
 
         expect(result).toBe(true)
-        expect(existsSync('./views/vendor/plugin-test/template.pug')).toBe(true)
-        expect(existsSync('./views/vendor/plugin-test/nested.pug')).toBe(true)
+        expect(existsSync(at('views/vendor/plugin-test/template.pug'))).toBe(
+            true,
+        )
+        expect(existsSync(at('views/vendor/plugin-test/nested.pug'))).toBe(
+            true,
+        )
     })
 
     it('returns false when not in valid Nera project', () => {
-        unlinkSync('./package.json')
+        unlinkSync(at('package.json'))
 
         const result = publishTemplates({
             pluginName: 'plugin-test',
@@ -168,7 +137,7 @@ describe('publishTemplates', () => {
 
     it('skips when destination already exists', () => {
         // Create destination first
-        mkdirSync('./views/vendor/plugin-test', { recursive: true })
+        dir('views/vendor/plugin-test')
 
         const result = publishTemplates({
             pluginName: 'plugin-test',
@@ -178,17 +147,15 @@ describe('publishTemplates', () => {
         })
 
         expect(result).toBe(true)
-        expect(existsSync('./views/vendor/plugin-test/template.pug')).toBe(
+        expect(existsSync(at('views/vendor/plugin-test/template.pug'))).toBe(
             false,
         )
     })
 
     it('overwrites an existing destination when force is set', () => {
-        mkdirSync('./views/vendor/plugin-test', { recursive: true })
-        writeFileSync(
-            './views/vendor/plugin-test/template.pug',
-            'div Customized by the user',
-        )
+        writeFiles(site, {
+            'views/vendor/plugin-test/template.pug': 'div Customized by the user',
+        })
 
         const result = publishTemplates({
             pluginName: 'plugin-test',
@@ -200,7 +167,7 @@ describe('publishTemplates', () => {
 
         expect(result).toBe(true)
         expect(
-            readFileSync('./views/vendor/plugin-test/template.pug', 'utf-8'),
+            readFileSync(at('views/vendor/plugin-test/template.pug'), 'utf-8'),
         ).toBe('div Template content')
     })
 
@@ -228,13 +195,13 @@ describe('publishTemplates', () => {
         expect(result).toBe(false)
         // A partial copy would trip the skip-if-exists check on the retry,
         // permanently wedging the publish.
-        expect(existsSync('./views/vendor/plugin-test')).toBe(false)
+        expect(existsSync(at('views/vendor/plugin-test'))).toBe(false)
     })
 
     it('publishes into theme/views/vendor when a theme folder exists', () => {
         // A themed site renders from theme/views; publishing to root views/
         // put templates where the layered resolver never looks.
-        mkdirSync('./theme', { recursive: true })
+        dir('theme')
 
         const result = publishTemplates({
             pluginName: 'plugin-test',
@@ -245,17 +212,18 @@ describe('publishTemplates', () => {
 
         expect(result).toBe(true)
         expect(
-            existsSync('./theme/views/vendor/plugin-test/template.pug'),
+            existsSync(at('theme/views/vendor/plugin-test/template.pug')),
         ).toBe(true)
-        expect(existsSync('./views/vendor/plugin-test/template.pug')).toBe(
+        expect(existsSync(at('views/vendor/plugin-test/template.pug'))).toBe(
             false,
         )
     })
 
     it('honors an explicit folders.views over the theme probe', () => {
-        mkdirSync('./theme', { recursive: true })
-        mkdirSync('./config', { recursive: true })
-        writeFileSync('./config/app.yaml', 'folders:\n  views: ./custom-views\n')
+        dir('theme')
+        writeFiles(site, {
+            'config/app.yaml': 'folders:\n  views: ./custom-views\n',
+        })
 
         const result = publishTemplates({
             pluginName: 'plugin-test',
@@ -266,72 +234,47 @@ describe('publishTemplates', () => {
 
         expect(result).toBe(true)
         expect(
-            existsSync('./custom-views/vendor/plugin-test/template.pug'),
+            existsSync(at('custom-views/vendor/plugin-test/template.pug')),
         ).toBe(true)
         expect(
-            existsSync('./theme/views/vendor/plugin-test/template.pug'),
+            existsSync(at('theme/views/vendor/plugin-test/template.pug')),
         ).toBe(false)
     })
 })
 
 describe('resolveViewsDir / resolveAssetsDir', () => {
-    let originalCwd
-
     beforeEach(() => {
-        originalCwd = process.cwd()
-        mkdirSync(testProjectDir, { recursive: true })
-        process.chdir(testProjectDir)
-        writeFileSync('./package.json', JSON.stringify({ name: 'dummy' }))
-    })
-
-    afterEach(() => {
-        process.chdir(originalCwd)
-        if (existsSync(tempDir)) {
-            rmSync(tempDir, { recursive: true })
-        }
+        site = useSiteCwd({ 'package.json': DUMMY_PACKAGE })
     })
 
     it('defaults to the deprecated root folders with no theme', () => {
-        expect(resolveViewsDir()).toBe(resolve(testProjectDir, 'views'))
-        expect(resolveAssetsDir()).toBe(resolve(testProjectDir, 'assets'))
+        expect(resolveViewsDir()).toBe(at('views'))
+        expect(resolveAssetsDir()).toBe(at('assets'))
     })
 
     it('resolves to theme/ folders when a theme folder exists', () => {
-        mkdirSync('./theme', { recursive: true })
+        dir('theme')
 
-        expect(resolveViewsDir()).toBe(resolve(testProjectDir, 'theme/views'))
-        expect(resolveAssetsDir()).toBe(resolve(testProjectDir, 'theme/assets'))
+        expect(resolveViewsDir()).toBe(at('theme/views'))
+        expect(resolveAssetsDir()).toBe(at('theme/assets'))
     })
 
     it('honors explicit folders in config/app.yaml', () => {
-        mkdirSync('./config', { recursive: true })
-        writeFileSync(
-            './config/app.yaml',
-            'folders:\n  views: ./v\n  assets: ./a\n',
-        )
+        writeFiles(site, {
+            'config/app.yaml': 'folders:\n  views: ./v\n  assets: ./a\n',
+        })
 
-        expect(resolveViewsDir()).toBe(resolve(testProjectDir, 'v'))
-        expect(resolveAssetsDir()).toBe(resolve(testProjectDir, 'a'))
+        expect(resolveViewsDir()).toBe(at('v'))
+        expect(resolveAssetsDir()).toBe(at('a'))
     })
 })
 
 describe('publishAsset', () => {
-    let originalCwd
-
     beforeEach(() => {
-        originalCwd = process.cwd()
-        mkdirSync(testProjectDir, { recursive: true })
-        mkdirSync(sourceDir, { recursive: true })
-        process.chdir(testProjectDir)
-        writeFileSync('./package.json', JSON.stringify({ name: 'dummy' }))
-        writeFileSync(join(sourceDir, 'client.js'), 'console.log("hi")')
-    })
-
-    afterEach(() => {
-        process.chdir(originalCwd)
-        if (existsSync(tempDir)) {
-            rmSync(tempDir, { recursive: true })
-        }
+        site = useSiteCwd({ 'package.json': DUMMY_PACKAGE })
+        sourceDir = writeFiles(tempDir('plugin-utils-source-'), {
+            'client.js': 'console.log("hi")',
+        })
     })
 
     const publish = (extra = {}) =>
@@ -344,39 +287,37 @@ describe('publishAsset', () => {
 
     it('copies into root assets with no theme', () => {
         expect(publish()).toBe(true)
-        expect(readFileSync('./assets/js/client.js', 'utf-8')).toBe(
+        expect(readFileSync(at('assets/js/client.js'), 'utf-8')).toBe(
             'console.log("hi")',
         )
     })
 
     it('copies into theme/assets when a theme folder exists', () => {
-        mkdirSync('./theme', { recursive: true })
+        dir('theme')
 
         expect(publish()).toBe(true)
-        expect(existsSync('./theme/assets/js/client.js')).toBe(true)
-        expect(existsSync('./assets/js/client.js')).toBe(false)
+        expect(existsSync(at('theme/assets/js/client.js'))).toBe(true)
+        expect(existsSync(at('assets/js/client.js'))).toBe(false)
     })
 
     it('skips an existing file and preserves the user copy', () => {
-        mkdirSync('./assets/js', { recursive: true })
-        writeFileSync('./assets/js/client.js', 'mine')
+        writeFiles(site, { 'assets/js/client.js': 'mine' })
 
         expect(publish()).toBe(true)
-        expect(readFileSync('./assets/js/client.js', 'utf-8')).toBe('mine')
+        expect(readFileSync(at('assets/js/client.js'), 'utf-8')).toBe('mine')
     })
 
     it('overwrites an existing file when force is set', () => {
-        mkdirSync('./assets/js', { recursive: true })
-        writeFileSync('./assets/js/client.js', 'mine')
+        writeFiles(site, { 'assets/js/client.js': 'mine' })
 
         expect(publish({ force: true })).toBe(true)
-        expect(readFileSync('./assets/js/client.js', 'utf-8')).toBe(
+        expect(readFileSync(at('assets/js/client.js'), 'utf-8')).toBe(
             'console.log("hi")',
         )
     })
 
     it('returns false outside a Nera project', () => {
-        unlinkSync('./package.json')
+        unlinkSync(at('package.json'))
 
         expect(publish()).toBe(false)
     })
@@ -393,36 +334,14 @@ describe('publishAsset', () => {
 })
 
 describe('publishAllTemplates', () => {
-    let originalCwd
-
     beforeEach(() => {
-        // Store original working directory
-        originalCwd = process.cwd()
-
-        // Create isolated test project directory
-        mkdirSync(testProjectDir, { recursive: true })
-        mkdirSync(sourceDir, { recursive: true })
-
-        // Change to test directory
-        process.chdir(testProjectDir)
-
-        // Setup test environment with package.json
-        writeFileSync('./package.json', JSON.stringify({ name: 'dummy' }))
-
-        // Create multiple .pug files and one non-pug file
-        writeFileSync(join(sourceDir, 'template1.pug'), 'div Template 1')
-        writeFileSync(join(sourceDir, 'template2.pug'), 'div Template 2')
-        writeFileSync(join(sourceDir, 'not-template.txt'), 'Not a template')
-    })
-
-    afterEach(() => {
-        // Return to original directory
-        process.chdir(originalCwd)
-
-        // Clean up test files
-        if (existsSync(tempDir)) {
-            rmSync(tempDir, { recursive: true })
-        }
+        site = useSiteCwd({ 'package.json': DUMMY_PACKAGE })
+        // Multiple .pug files and one non-pug file
+        sourceDir = writeFiles(tempDir('plugin-utils-source-'), {
+            'template1.pug': 'div Template 1',
+            'template2.pug': 'div Template 2',
+            'not-template.txt': 'Not a template',
+        })
     })
 
     it('publishes all .pug templates', () => {
@@ -433,21 +352,20 @@ describe('publishAllTemplates', () => {
         })
 
         expect(result).toBe(true)
-        expect(existsSync('./views/vendor/plugin-test/template1.pug')).toBe(
+        expect(existsSync(at('views/vendor/plugin-test/template1.pug'))).toBe(
             true,
         )
-        expect(existsSync('./views/vendor/plugin-test/template2.pug')).toBe(
+        expect(existsSync(at('views/vendor/plugin-test/template2.pug'))).toBe(
             true,
         )
-        expect(existsSync('./views/vendor/plugin-test/not-template.txt')).toBe(
-            false,
-        )
+        expect(
+            existsSync(at('views/vendor/plugin-test/not-template.txt')),
+        ).toBe(false)
     })
 
     it('handles directory with no .pug files', () => {
         // Remove .pug files, leave only .txt
-        unlinkSync(join(sourceDir, 'template1.pug'))
-        unlinkSync(join(sourceDir, 'template2.pug'))
+        writeFiles(sourceDir, { 'template1.pug': null, 'template2.pug': null })
 
         const result = publishAllTemplates({
             pluginName: 'plugin-test',
@@ -461,7 +379,7 @@ describe('publishAllTemplates', () => {
     it('handles non-existent source directory', () => {
         const result = publishAllTemplates({
             pluginName: 'plugin-test',
-            sourceDir: './non-existent-dir',
+            sourceDir: at('non-existent-dir'),
             expectedPackageName: 'dummy',
         })
 
@@ -473,11 +391,11 @@ describe('publishAllTemplates', () => {
         // `include partials/...`. A non-recursive readdir shipped the
         // top-level templates without the partials they depend on, so
         // nothing compiled.
-        mkdirSync(join(sourceDir, 'partials'), { recursive: true })
-        mkdirSync(join(sourceDir, 'helper'), { recursive: true })
-        writeFileSync(join(sourceDir, 'partials/x.pug'), 'div Partial X')
-        writeFileSync(join(sourceDir, 'helper/y.pug'), 'div Helper Y')
-        writeFileSync(join(sourceDir, 'partials/notes.txt'), 'Not a template')
+        writeFiles(sourceDir, {
+            'partials/x.pug': 'div Partial X',
+            'helper/y.pug': 'div Helper Y',
+            'partials/notes.txt': 'Not a template',
+        })
 
         const result = publishAllTemplates({
             pluginName: 'plugin-test',
@@ -486,15 +404,17 @@ describe('publishAllTemplates', () => {
         })
 
         expect(result).toBe(true)
-        expect(existsSync('./views/vendor/plugin-test/template1.pug')).toBe(
+        expect(existsSync(at('views/vendor/plugin-test/template1.pug'))).toBe(
             true,
         )
-        expect(existsSync('./views/vendor/plugin-test/partials/x.pug')).toBe(
+        expect(existsSync(at('views/vendor/plugin-test/partials/x.pug'))).toBe(
             true,
         )
-        expect(existsSync('./views/vendor/plugin-test/helper/y.pug')).toBe(true)
+        expect(existsSync(at('views/vendor/plugin-test/helper/y.pug'))).toBe(
+            true,
+        )
         expect(
-            existsSync('./views/vendor/plugin-test/partials/notes.txt'),
+            existsSync(at('views/vendor/plugin-test/partials/notes.txt')),
         ).toBe(false)
     })
 })

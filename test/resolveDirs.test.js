@@ -1,7 +1,7 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { existsSync, mkdtempSync, mkdirSync, realpathSync, writeFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { tempDir } from '@nera-static/test-utils'
 import { publishTemplates, resolveAssetsDir, resolveViewsDir } from '../index.js'
 
 // The cases mirror `computeFolders` in @nera-static/core (src/core.js): a
@@ -10,12 +10,10 @@ import { publishTemplates, resolveAssetsDir, resolveViewsDir } from '../index.js
 
 let root
 
+// tempDir is the real path, so it agrees with path.relative below, and is
+// removed after the file
 beforeEach(() => {
-    root = realpathSync(mkdtempSync(path.join(tmpdir(), 'plugin-utils-dirs-')))
-})
-
-afterEach(() => {
-    rmSync(root, { recursive: true, force: true })
+    root = tempDir('plugin-utils-dirs-')
 })
 
 const appYaml = (content) => {
@@ -100,19 +98,13 @@ describe('resolveViewsDir / resolveAssetsDir follow core\'s computeFolders', () 
 })
 
 describe('publishTemplates on a themeOnly site', () => {
-    let originalCwd
-
     beforeEach(() => {
-        originalCwd = process.cwd()
-        process.chdir(root)
+        // publishTemplates reads process.cwd(); the preset's restoreMocks undoes the stub
+        vi.spyOn(process, 'cwd').mockReturnValue(root)
         writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'dummy' }))
         appYaml('theme: \'@nera-static/theme-blog\'\n')
         dir('source')
         writeFileSync(path.join(root, 'source/template.pug'), 'div Template content')
-    })
-
-    afterEach(() => {
-        process.chdir(originalCwd)
     })
 
     it('writes theme/views/vendor/<plugin>/, where the build looks', () => {
