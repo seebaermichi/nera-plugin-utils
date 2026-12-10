@@ -175,7 +175,7 @@ process.exit(result ? 0 : 1)
 
 ## 🧩 Shared helpers (subpath exports)
 
-Since 1.7.0 the helpers that Nera plugins, core and the tools used to copy from each other live here, one subpath per family (1.8.0 added `/html` to `/pages`, 1.9.0 `/files`, 1.11.0 the page-order rule: `orderDate`, `byOrderDate`, `byValue`). Import them from the subpath, never write a local copy. The `.` export above is unchanged. None of them prints unless that is its job (the logger, the warnings of `pageDate` and `orderDate`), reads globals beyond a `cwd` default of `process.cwd()`, or calls `process.exit`.
+Since 1.7.0 the helpers that Nera plugins, core and the tools used to copy from each other live here, one subpath per family (1.8.0 added `/html` to `/pages`, 1.9.0 `/files`, 1.11.0 the page-order rule: `orderDate`, `byOrderDate`, `byValue`, 1.13.0 `isInsideReal`). Import them from the subpath, never write a local copy. The `.` export above is unchanged. None of them prints unless that is its job (the logger, the warnings of `pageDate` and `orderDate`), reads globals beyond a `cwd` default of `process.cwd()`, or calls `process.exit`.
 
 | Subpath | Exports |
 |---|---|
@@ -192,7 +192,7 @@ Since 1.7.0 the helpers that Nera plugins, core and the tools used to copy from 
 | `@nera-static/plugin-utils/frontmatter` | `FRONTMATTER_OPTIONS`, `splitFrontmatter` |
 | `@nera-static/plugin-utils/glob` | `matchesPattern`, `matchesAny`, `IGNORE_FILE`, `readIgnoreList`, `isIgnoredAsset` |
 | `@nera-static/plugin-utils/pages` | `isRenderedPage`, `isNoindex` |
-| `@nera-static/plugin-utils/files` | `walkFiles` |
+| `@nera-static/plugin-utils/files` | `walkFiles`, `isInsideReal` |
 
 ### `/values` — checks for parsed YAML and frontmatter
 
@@ -732,9 +732,9 @@ isNoindex({}, { robots: 'noindex' })                               // true
 isNoindex({ robots: 'index' }, { robots: 'noindex' })              // false
 ```
 
-### `/files` — listing the files under a folder
+### `/files` — listing the files under a folder, staying inside one
 
-#### `walkFiles(dir: string, { dotfiles = false, ext, relative = false, symlinks = true } = {}): string[]`
+#### `walkFiles(dir: string, { dotfiles = false, ext, relative = false, symlinks = true, within } = {}): string[]`
 
 Every regular file under `dir`, synchronously, depth first, the entries of each folder in byte order (so `a/z.md` comes before `a.md`, and `B.md` before `a.md`), the same on every machine. Symbolic links are followed: a linked file is listed under the link's name, a linked folder is walked (under each name it is linked by), a dangling link is skipped, and a link back to a folder already being walked is not entered again. A `dir` that does not exist or is no folder gives `[]`.
 
@@ -742,6 +742,7 @@ Every regular file under `dir`, synchronously, depth first, the entries of each 
 -   `ext`: keep only files with this extension, or one of a list, compared exactly with `path.extname` (`'.md'`, not `'md'`).
 -   `relative`: paths relative to `dir`, with the platform separator, instead of absolute ones.
 -   `symlinks`: follow symbolic links (the default). With `false`, no link below `dir` is followed: a linked folder is not entered and a linked file is not listed, decided by the entry's own type (`lstat`), never by its target. Use it for a folder you do not trust, such as a checkout of someone else's repository, so a link cannot reach files outside it. `dir` itself is still resolved.
+-   `within` (since 1.13.0): a folder the walk must stay in. Links are still followed, but nothing whose real path leaves `within` (checked with `isInsideReal`) is listed or entered, `dir` included, so a `dir` that leads out of it gives `[]`. Use it when links inside a checkout are fine but links out of it are not. Without it nothing is checked and the result is the same as before.
 
 With the defaults and `relative: true` it lists a pages folder as core does; with `dotfiles: true` it lists an assets folder as core copies it (core then drops OS junk such as `.DS_Store` by name).
 
@@ -752,6 +753,20 @@ walkFiles('pages', { relative: true })                   // ['blog/post.md', 'in
 walkFiles('pages', { relative: true, ext: '.md' })       // only Markdown files
 walkFiles('/site/assets', { dotfiles: true })            // ['/site/assets/.well-known/security.txt', '/site/assets/css/main.css']
 walkFiles('/checkout/pages', { ext: '.md', symlinks: false }) // links inside the checkout are skipped
+walkFiles('/checkout/pages', { ext: '.md', within: '/checkout' }) // links out of the checkout are skipped
+```
+
+#### `isInsideReal(root: string, target: string): boolean`
+
+Whether `target` is `root` or lies below it once symbolic links are followed on both sides (since 1.13.0). A link that points out of `root` is outside; a linked `root`, such as macOS's `/var` → `/private/var`, is no escape. A `target` that does not exist is checked too, so the check can run **before** anything probes or opens the path: it counts as the real path of its nearest existing ancestor plus the rest, and a dangling link counts where it points. `..` segments are followed as the file system follows them (`link/..` goes up from the link's target). A link loop or an unreadable link is outside. Relative paths resolve against the working directory. Use it before reading a file someone you do not trust named (a page's `layout:`, a Pug `include`, a configured folder); `isInside` from `/urls` compares strings only and follows no link.
+
+```js
+import { isInsideReal } from '@nera-static/plugin-utils/files'
+
+isInsideReal('/checkout', '/checkout/views/layouts/page.pug')     // true
+isInsideReal('/checkout', '/checkout/views/../../etc/passwd')     // false
+isInsideReal('/checkout', '/checkout/views/shared/x.pug')         // false when views/shared links out of /checkout
+isInsideReal('/checkout', '/checkout/views/missing/x.pug')        // true: missing paths are checked too
 ```
 
 ---

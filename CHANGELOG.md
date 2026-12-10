@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.0] - 2026-12-10
+
+Staying inside a folder, for tools that read a checkout they do not trust
+(the validator on a hosted server, core's site model).
+
+### Added
+
+-   **`@nera-static/plugin-utils/files`**: `isInsideReal(root, target)`,
+    whether `target` lies inside `root` once symbolic links are followed on
+    both sides. A path that does not exist is checked by the real path of
+    its nearest existing ancestor and a dangling link by where it points, so
+    the check runs before anything probes or opens the path; `..` is
+    followed as the file system follows it, and a link loop is outside
+-   **`@nera-static/plugin-utils/files`**: `walkFiles` takes `within`, a
+    folder the walk stays in: links are followed, but nothing whose real
+    path leaves it is listed or entered. Without it the result is unchanged
+
 ## [1.12.0] - 2026-12-04
 
 ### Changed

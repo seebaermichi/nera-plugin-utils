@@ -2,9 +2,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import fs, { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { walkFiles } from '../src/files.js'
+import { isInsideReal, walkFiles } from '../src/files.js'
 
 let root
+let outside
 
 // Write `files` (paths relative to `root`, `/`-separated) with their folders.
 const touch = (...files) => {
@@ -20,10 +21,12 @@ const native = (...files) => files.map((file) => path.join(...file.split('/')))
 
 beforeEach(() => {
     root = mkdtempSync(path.join(tmpdir(), 'plugin-utils-files-'))
+    outside = mkdtempSync(path.join(tmpdir(), 'plugin-utils-outside-'))
 })
 
 afterEach(() => {
     rmSync(root, { recursive: true, force: true })
+    rmSync(outside, { recursive: true, force: true })
 })
 
 describe('walkFiles', () => {
@@ -178,19 +181,14 @@ describe('walkFiles', () => {
         })
 
         it('skips a link to a folder outside `dir`', () => {
-            const outside = mkdtempSync(path.join(tmpdir(), 'plugin-utils-outside-'))
-            try {
-                writeFileSync(path.join(outside, 'secret.md'), 'secret')
-                touch('pages/index.md')
-                symlinkSync(outside, path.join(root, 'pages', 'escape'), 'dir')
-                symlinkSync(path.join(outside, 'secret.md'), path.join(root, 'pages', 'secret.md'))
+            writeFileSync(path.join(outside, 'secret.md'), 'secret')
+            touch('pages/index.md')
+            symlinkSync(outside, path.join(root, 'pages', 'escape'), 'dir')
+            symlinkSync(path.join(outside, 'secret.md'), path.join(root, 'pages', 'secret.md'))
 
-                expect(walkFiles(path.join(root, 'pages'), { relative: true, symlinks: false })).toEqual(
-                    ['index.md'],
-                )
-            } finally {
-                rmSync(outside, { recursive: true, force: true })
-            }
+            expect(walkFiles(path.join(root, 'pages'), { relative: true, symlinks: false })).toEqual(
+                ['index.md'],
+            )
         })
 
         it('skips dangling links and links back to an ancestor', () => {
@@ -215,5 +213,153 @@ describe('walkFiles', () => {
             expect(walkFiles(path.join(root, 'missing'), { symlinks: false })).toEqual([])
             expect(walkFiles(path.join(root, 'a.md'), { symlinks: false })).toEqual([])
         })
+    })
+
+    describe('`within`', () => {
+        it('lists the same as without it when nothing leaves the folder', () => {
+            touch('b.md', 'a/z.md', '.hidden/x.md', 'target/t.md')
+            symlinkSync(path.join(root, 'target'), path.join(root, 'linked'), 'dir')
+            const options = [{ relative: true }, { dotfiles: true }, { ext: '.md', symlinks: false }]
+
+            for (const option of options) {
+                expect(walkFiles(root, { ...option, within: root })).toEqual(walkFiles(root, option))
+            }
+        })
+
+        it('skips a linked file and a linked folder that leave it', () => {
+            writeFileSync(path.join(outside, 'secret.md'), 'secret')
+            touch('pages/index.md', 'pages/blog/post.md', 'shared/s.md')
+            symlinkSync(outside, path.join(root, 'pages', 'escape'), 'dir')
+            symlinkSync(path.join(outside, 'secret.md'), path.join(root, 'pages', 'blog', 'secret.md'))
+            symlinkSync(path.join(root, 'shared'), path.join(root, 'pages', 'shared'), 'dir')
+
+            expect(walkFiles(path.join(root, 'pages'), { relative: true, within: root })).toEqual(
+                native('blog/post.md', 'index.md', 'shared/s.md'),
+            )
+        })
+
+        it('lists nothing when `dir` itself leads out of it', () => {
+            writeFileSync(path.join(outside, 'secret.md'), 'secret')
+            symlinkSync(outside, path.join(root, 'pages'), 'dir')
+
+            expect(walkFiles(path.join(root, 'pages'), { within: root })).toEqual([])
+            expect(walkFiles(path.join(root, 'pages'), { within: root, symlinks: false })).toEqual([])
+            expect(walkFiles(outside, { within: root })).toEqual([])
+        })
+
+        it('takes a `within` that is reached through a link of its own', () => {
+            touch('site/pages/a.md')
+            const link = path.join(outside, 'site')
+            symlinkSync(path.join(root, 'site'), link, 'dir')
+
+            expect(walkFiles(path.join(link, 'pages'), { relative: true, within: link })).toEqual(['a.md'])
+        })
+    })
+})
+
+describe('isInsideReal', () => {
+    it('takes a target inside the root, and the root itself', () => {
+        touch('views/layouts/page.pug')
+
+        expect(isInsideReal(root, path.join(root, 'views', 'layouts', 'page.pug'))).toBe(true)
+        expect(isInsideReal(root, path.join(root, 'views', '..', 'views', 'layouts'))).toBe(true)
+        expect(isInsideReal(root, root)).toBe(true)
+        expect(isInsideReal(path.join(root, 'views'), path.join(root, 'views'))).toBe(true)
+    })
+
+    it('refuses a `..` escape and an absolute path outside', () => {
+        touch('views/page.pug')
+
+        expect(isInsideReal(root, path.join(root, 'views', '..', '..', 'etc', 'passwd'))).toBe(false)
+        expect(isInsideReal(path.join(root, 'views'), path.join(root, 'config', 'app.yaml'))).toBe(false)
+        expect(isInsideReal(root, path.join(outside, 'x.pug'))).toBe(false)
+        expect(isInsideReal(root, path.parse(root).root)).toBe(false)
+    })
+
+    it('does not count a sibling whose name starts with the root\'s', () => {
+        expect(isInsideReal(path.join(root, 'site'), path.join(root, 'site-other', 'a.md'))).toBe(false)
+    })
+
+    it('refuses a linked file and a linked folder that point outside', () => {
+        writeFileSync(path.join(outside, 'secret.md'), 'secret')
+        touch('views/page.pug')
+        symlinkSync(path.join(outside, 'secret.md'), path.join(root, 'views', 'secret.pug'))
+        symlinkSync(outside, path.join(root, 'views', 'shared'), 'dir')
+
+        expect(isInsideReal(root, path.join(root, 'views', 'secret.pug'))).toBe(false)
+        expect(isInsideReal(root, path.join(root, 'views', 'shared'))).toBe(false)
+        expect(isInsideReal(root, path.join(root, 'views', 'shared', 'secret.md'))).toBe(false)
+    })
+
+    it('takes a link that stays inside', () => {
+        touch('shared/a.pug')
+        symlinkSync(path.join(root, 'shared'), path.join(root, 'linked'), 'dir')
+
+        expect(isInsideReal(root, path.join(root, 'linked', 'a.pug'))).toBe(true)
+    })
+
+    it('checks a path that does not exist by its nearest existing ancestor', () => {
+        touch('views/page.pug')
+        symlinkSync(outside, path.join(root, 'views', 'shared'), 'dir')
+
+        expect(isInsideReal(root, path.join(root, 'views', 'missing', 'x.pug'))).toBe(true)
+        expect(isInsideReal(root, path.join(root, 'views', 'shared', 'missing', 'x.pug'))).toBe(false)
+        expect(isInsideReal(root, path.join(root, 'nothing', '..', '..', 'x'))).toBe(false)
+    })
+
+    it('follows a dangling link to where it points', () => {
+        touch('views/page.pug')
+        symlinkSync(path.join(outside, 'gone.pug'), path.join(root, 'views', 'gone.pug'))
+        symlinkSync(path.join(outside, 'gone'), path.join(root, 'views', 'gone'), 'dir')
+        symlinkSync(path.join(root, 'views', 'later.pug'), path.join(root, 'views', 'soon.pug'))
+
+        expect(isInsideReal(root, path.join(root, 'views', 'gone.pug'))).toBe(false)
+        expect(isInsideReal(root, path.join(root, 'views', 'gone', 'x.pug'))).toBe(false)
+        expect(isInsideReal(root, path.join(root, 'views', 'soon.pug'))).toBe(true)
+    })
+
+    it('follows a relative dangling link from the folder it is in', () => {
+        touch('views/page.pug')
+        symlinkSync(path.join('..', '..', path.basename(outside), 'gone'), path.join(root, 'views', 'up'))
+        // `outside` and `root` are siblings in the temporary folder.
+
+        expect(isInsideReal(root, path.join(root, 'views', 'up'))).toBe(false)
+    })
+
+    it('goes up from a link\'s target, not from the link, on `..`', () => {
+        mkdirSync(path.join(outside, 'deep'))
+        writeFileSync(path.join(outside, 'secret.md'), 'secret')
+        touch('views/page.pug', 'views/secret.md')
+        symlinkSync(path.join(outside, 'deep'), path.join(root, 'views', 'link'), 'dir')
+        const target = `${path.join(root, 'views', 'link')}${path.sep}..${path.sep}secret.md`
+
+        expect(fs.readFileSync(target, 'utf8')).toBe('secret')
+        expect(isInsideReal(root, target)).toBe(false)
+    })
+
+    it('refuses a link loop', () => {
+        symlinkSync(path.join(root, 'b'), path.join(root, 'a'))
+        symlinkSync(path.join(root, 'a'), path.join(root, 'b'))
+
+        expect(isInsideReal(root, path.join(root, 'a'))).toBe(false)
+        expect(isInsideReal(root, path.join(root, 'a', 'x'))).toBe(false)
+    })
+
+    it('realpaths both sides, so a linked root is no escape', () => {
+        touch('site/views/page.pug')
+        const link = path.join(outside, 'site')
+        symlinkSync(path.join(root, 'site'), link, 'dir')
+
+        expect(isInsideReal(link, path.join(root, 'site', 'views', 'page.pug'))).toBe(true)
+        expect(isInsideReal(path.join(root, 'site'), path.join(link, 'views', 'page.pug'))).toBe(true)
+        expect(isInsideReal(link, path.join(link, 'views', 'missing.pug'))).toBe(true)
+    })
+
+    it('resolves relative paths against the working directory', () => {
+        touch('views/page.pug')
+        const relativeRoot = path.relative(process.cwd(), root)
+
+        expect(isInsideReal(relativeRoot, path.join(relativeRoot, 'views', 'page.pug'))).toBe(true)
+        expect(isInsideReal(relativeRoot, path.join(relativeRoot, '..', 'x'))).toBe(false)
     })
 })

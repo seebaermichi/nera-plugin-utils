@@ -1,6 +1,6 @@
 /**
- * Listing the files under a folder, shared by every Nera plugin and tool
- * (`@nera-static/plugin-utils/files`).
+ * Listing the files under a folder, and telling whether a path stays inside
+ * one, shared by every Nera plugin and tool (`@nera-static/plugin-utils/files`).
  *
  * One walker for the two ways `@nera-static/core` lists files: the pages
  * folder (dotfiles skipped, names relative to the folder, as the
@@ -10,6 +10,78 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import { isInside } from './urls.js'
+
+// How many links one path may pass through before it counts as a loop, the
+// limit Linux puts on a path lookup (`MAXSYMLINKS`).
+const MAX_LINKS = 40
+
+// The absolute form of `target` without normalising it: `path.resolve` would
+// fold `link/..` lexically, while the file system follows `link` first and
+// then goes up from where it points.
+const absolute = (target) => path.isAbsolute(target) ? target : `${process.cwd()}${path.sep}${target}`
+
+// Where `target` leads on this file system, as the operating system resolves
+// it (`realpath(3)`, so `link/..` goes up from the link's target), also when
+// it does not exist: a missing path is the real path of its nearest existing
+// ancestor plus the rest, and a dangling link is followed to where it points.
+// `null` when that cannot be told (a link loop, an unreadable link).
+function realTarget(target, links = 0) {
+    try {
+        return fs.realpathSync.native(target)
+    } catch {
+        // Missing, dangling, looping or unreadable: resolve it by hand below.
+    }
+    let stat
+    try {
+        stat = fs.lstatSync(target, { throwIfNoEntry: false })
+    } catch {
+        return null
+    }
+    const parent = path.dirname(target)
+    if (stat?.isSymbolicLink()) {
+        if (links >= MAX_LINKS) return null
+        const folder = parent === target ? target : realTarget(parent, links)
+        if (folder === null) return null
+        let link
+        try {
+            link = fs.readlinkSync(target)
+        } catch {
+            return null
+        }
+        const next = path.isAbsolute(link) ? link : `${folder}${path.sep}${link}`
+        return realTarget(next, links + 1)
+    }
+    if (parent === target) return target
+    const realParent = realTarget(parent, links)
+    return realParent === null ? null : path.join(realParent, path.basename(target))
+}
+
+/**
+ * Whether `target` lies inside the folder `root` (or is `root` itself) once
+ * symbolic links are followed on both sides, so a link that points out of
+ * `root` is outside, and macOS's `/var` → `/private/var` is no escape. A
+ * path that does not exist is checked too, before anything opens it: it is
+ * the real path of its nearest existing ancestor plus the rest, and a
+ * dangling link counts where it points. `..` segments are followed as the
+ * file system follows them, after the link before them. A link loop, or a
+ * link that cannot be read, is outside. Relative paths resolve against the
+ * working directory.
+ *
+ * Use it before reading a file named by someone you do not trust (a page's
+ * `layout:`, a Pug `include`, a configured folder), so a `..` or a link
+ * cannot reach a file outside the site.
+ *
+ * @param {string} root the folder `target` must stay in
+ * @param {string} target the path to check
+ * @returns {boolean}
+ * @example isInsideReal('/site', '/site/views/../../etc/passwd') // false
+ */
+export function isInsideReal(root, target) {
+    const realRoot = realTarget(absolute(root))
+    const real = realTarget(absolute(target))
+    return realRoot !== null && real !== null && isInside(realRoot, real)
+}
 
 // Byte order of two entry names, the order libuv's `scandir` sorts by
 // (`strcmp`), so the result is the same on every file system and platform.
@@ -31,7 +103,10 @@ const extensionList = (ext) => {
  * entered and a linked file is not listed, which is what a walk over an
  * untrusted checkout needs (`dir` itself is still resolved, as the caller
  * chose it). Only regular files are listed; sockets, FIFOs and devices are
- * not. A `dir` that does not exist or is no folder gives `[]`.
+ * not. A `dir` that does not exist or is no folder gives `[]`. With `within`,
+ * nothing whose real path leaves that folder is listed or entered (checked
+ * with `isInsideReal`), `dir` included: a link out of the folder is skipped
+ * like a dangling one.
  *
  * @param {string} dir the folder to walk
  * @param {object} [options]
@@ -45,15 +120,18 @@ const extensionList = (ext) => {
  * @param {boolean} [options.symlinks=true] follow symbolic links; when
  *     `false`, every link below `dir` is skipped (decided by `lstat`, never
  *     by its target)
+ * @param {string} [options.within] list and enter only what lies inside
+ *     this folder once links are followed; without it nothing is checked
  * @returns {string[]}
  * @example walkFiles('pages', { relative: true }) // ['blog/a.md', 'index.md']
  */
-export function walkFiles(dir, { dotfiles = false, ext, relative = false, symlinks = true } = {}) {
+export function walkFiles(dir, { dotfiles = false, ext, relative = false, symlinks = true, within } = {}) {
     const root = path.resolve(dir)
     const extensions = extensionList(ext)
     const files = []
     const keep = (name) => !extensions || extensions.includes(path.extname(name))
     const add = (full) => files.push(relative ? path.relative(root, full) : full)
+    const allowed = (full) => within === undefined || isInsideReal(within, full)
 
     // Without links nothing can loop, and the entry's own type (`lstat`,
     // which the Dirent carries) decides: a link is neither folder nor file.
@@ -85,6 +163,7 @@ export function walkFiles(dir, { dotfiles = false, ext, relative = false, symlin
         for (const name of names) {
             if (!dotfiles && name.startsWith('.')) continue
             const full = path.join(folder, name)
+            if (!allowed(full)) continue
             let stat
             try {
                 stat = fs.statSync(full)
@@ -99,6 +178,7 @@ export function walkFiles(dir, { dotfiles = false, ext, relative = false, symlin
         }
     }
 
+    if (!allowed(root)) return files
     if (!fs.statSync(root, { throwIfNoEntry: false })?.isDirectory()) return files
     if (symlinks) walk(root, new Set())
     else walkPhysical(root)
