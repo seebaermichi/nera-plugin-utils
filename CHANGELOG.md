@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.15.0] - 2026-12-11
+
+### Added
+
+-   **`@nera-static/plugin-utils/text`**, a new subpath:
+    `withLineEndingsOf(source, rendered)` gives a rendered text the line
+    endings of the text it was rendered from, CRLF when the first line break
+    of `source` is one and `rendered` itself otherwise, so a tool that
+    rewrites a user's file keeps a Windows checkout's line endings
+
 ## [1.14.0] - 2026-12-11
 
 ### Added

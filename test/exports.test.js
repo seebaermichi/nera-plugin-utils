@@ -23,7 +23,7 @@ describe('package exports', () => {
     it('declares the 1.9.0 subpaths', () => {
         expect(Object.keys(pkg.exports)).toEqual(expect.arrayContaining([
             '.', './values', './log', './config', './packages', './guard',
-            './html', './lang', './dates', './sort', './urls', './frontmatter', './glob', './pages', './files',
+            './html', './lang', './dates', './sort', './urls', './frontmatter', './glob', './pages', './files', './text',
         ]))
     })
 

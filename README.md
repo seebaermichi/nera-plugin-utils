@@ -175,7 +175,7 @@ process.exit(result ? 0 : 1)
 
 ## 🧩 Shared helpers (subpath exports)
 
-Since 1.7.0 the helpers that Nera plugins, core and the tools used to copy from each other live here, one subpath per family (1.8.0 added `/html` to `/pages`, 1.9.0 `/files`, 1.11.0 the page-order rule: `orderDate`, `byOrderDate`, `byValue`, 1.13.0 `isInsideReal`). Import them from the subpath, never write a local copy. The `.` export above is unchanged. None of them prints unless that is its job (the logger, the warnings of `pageDate` and `orderDate`), reads globals beyond a `cwd` default of `process.cwd()`, or calls `process.exit`.
+Since 1.7.0 the helpers that Nera plugins, core and the tools used to copy from each other live here, one subpath per family (1.8.0 added `/html` to `/pages`, 1.9.0 `/files`, 1.11.0 the page-order rule: `orderDate`, `byOrderDate`, `byValue`, 1.13.0 `isInsideReal`, 1.15.0 `/text`). Import them from the subpath, never write a local copy. The `.` export above is unchanged. None of them prints unless that is its job (the logger, the warnings of `pageDate` and `orderDate`), reads globals beyond a `cwd` default of `process.cwd()`, or calls `process.exit`.
 
 | Subpath | Exports |
 |---|---|
@@ -193,6 +193,7 @@ Since 1.7.0 the helpers that Nera plugins, core and the tools used to copy from 
 | `@nera-static/plugin-utils/glob` | `matchesPattern`, `matchesAny`, `IGNORE_FILE`, `readIgnoreList`, `isIgnoredAsset` |
 | `@nera-static/plugin-utils/pages` | `isRenderedPage`, `isNoindex` |
 | `@nera-static/plugin-utils/files` | `walkFiles`, `isInsideReal` |
+| `@nera-static/plugin-utils/text` | `withLineEndingsOf` |
 
 ### `/values` — checks for parsed YAML and frontmatter
 
@@ -769,6 +770,20 @@ isInsideReal('/checkout', '/checkout/views/layouts/page.pug')     // true
 isInsideReal('/checkout', '/checkout/views/../../etc/passwd')     // false
 isInsideReal('/checkout', '/checkout/views/shared/x.pug')         // false when views/shared links out of /checkout
 isInsideReal('/checkout', '/checkout/views/missing/x.pug')        // true: missing paths are checked too
+```
+
+### `/text` — rewriting a file the user owns
+
+#### `withLineEndingsOf(source: string, rendered: string): string`
+
+`rendered` in the line endings of `source`, the text it was rendered from (since 1.15.0): CRLF when the first line break of `source` is one, otherwise `rendered` itself, also for a `source` without a line break. A serializer such as the `yaml` package writes LF, so a tool that changes a user's config file passes the result through this and a file from a Windows checkout stays CRLF. A `rendered` that already has CRLF keeps it, never `\r\r\n`.
+
+```js
+import { withLineEndingsOf } from '@nera-static/plugin-utils/text'
+
+withLineEndingsOf('lang: en\r\nname: x\r\n', 'lang: en\nname: x\nbase_path: /site\n')
+// 'lang: en\r\nname: x\r\nbase_path: /site\r\n'
+withLineEndingsOf('lang: en\n', 'lang: de\n')   // 'lang: de\n', the rendered text itself
 ```
 
 ---
