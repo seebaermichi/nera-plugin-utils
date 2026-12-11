@@ -255,6 +255,92 @@ describe('walkFiles', () => {
             expect(walkFiles(path.join(link, 'pages'), { relative: true, within: link })).toEqual(['a.md'])
         })
     })
+
+    describe('`onSkip`', () => {
+        // Walk `dir` within `root` and collect what `onSkip` hears.
+        const skips = (dir, options = {}) => {
+            const heard = []
+            const files = walkFiles(dir, { ...options, within: root, onSkip: (abs) => heard.push(abs) })
+            return { files, heard }
+        }
+
+        it('hears of a linked file and a linked folder that leave `within`, under their names', () => {
+            writeFileSync(path.join(outside, 'secret.md'), 'secret')
+            touch('pages/index.md')
+            const pages = path.join(root, 'pages')
+            symlinkSync(outside, path.join(pages, 'escape'), 'dir')
+            symlinkSync(path.join(outside, 'secret.md'), path.join(pages, 'secret.md'))
+
+            const { files, heard } = skips(pages, { relative: true })
+
+            expect(files).toEqual(['index.md'])
+            expect(heard).toEqual([path.join(pages, 'escape'), path.join(pages, 'secret.md')])
+        })
+
+        it('hears of a link out below an inside folder link, once however often it is reached', () => {
+            touch('pages/index.md', 'shared/s.md')
+            const pages = path.join(root, 'pages')
+            symlinkSync(outside, path.join(root, 'shared', 'out'), 'dir')
+            symlinkSync(path.join(root, 'shared'), path.join(pages, 'one'), 'dir')
+            symlinkSync(path.join(root, 'shared'), path.join(pages, 'two'), 'dir')
+
+            const { files, heard } = skips(pages, { relative: true })
+
+            expect(files).toEqual(native('index.md', 'one/s.md', 'two/s.md'))
+            expect(heard).toEqual([path.join(pages, 'one', 'out')])
+        })
+
+        it('hears of a dangling link that points out', () => {
+            touch('pages/index.md')
+            const link = path.join(root, 'pages', 'gone.md')
+            symlinkSync(path.join(outside, 'gone.md'), link)
+
+            expect(skips(path.join(root, 'pages')).heard).toEqual([link])
+        })
+
+        it('hears of `dir` itself when it leads out', () => {
+            const pages = path.join(root, 'pages')
+            symlinkSync(outside, pages, 'dir')
+
+            expect(skips(pages)).toEqual({ files: [], heard: [pages] })
+            expect(skips(pages, { symlinks: false })).toEqual({ files: [], heard: [pages] })
+            expect(skips(outside)).toEqual({ files: [], heard: [outside] })
+        })
+
+        it('does not hear of a dot link that `dotfiles: false` skips anyway', () => {
+            touch('pages/index.md')
+            const link = path.join(root, 'pages', '.escape')
+            symlinkSync(outside, link, 'dir')
+
+            expect(skips(path.join(root, 'pages')).heard).toEqual([])
+            expect(skips(path.join(root, 'pages'), { dotfiles: true }).heard).toEqual([link])
+        })
+
+        it('does not stat or read the target it reports', () => {
+            writeFileSync(path.join(outside, 'secret.md'), 'secret')
+            touch('pages/index.md')
+            symlinkSync(path.join(outside, 'secret.md'), path.join(root, 'pages', 'secret.md'))
+            const stat = vi.spyOn(fs, 'statSync')
+            const read = vi.spyOn(fs, 'readFileSync')
+
+            skips(path.join(root, 'pages'))
+
+            const touched = [...stat.mock.calls, ...read.mock.calls].map(([target]) => String(target))
+            stat.mockRestore()
+            read.mockRestore()
+            expect(touched).not.toContain(path.join(root, 'pages', 'secret.md'))
+        })
+
+        it('changes nothing without `onSkip`, also with a link out', () => {
+            touch('pages/index.md', 'shared/s.md')
+            symlinkSync(outside, path.join(root, 'pages', 'escape'), 'dir')
+            symlinkSync(path.join(root, 'shared'), path.join(root, 'pages', 'shared'), 'dir')
+            const pages = path.join(root, 'pages')
+
+            expect(skips(pages).files).toEqual(walkFiles(pages, { within: root }))
+            expect(walkFiles(pages, { within: root })).toEqual([path.join(pages, 'index.md'), path.join(pages, 'shared', 's.md')])
+        })
+    })
 })
 
 describe('isInsideReal', () => {

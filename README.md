@@ -734,7 +734,7 @@ isNoindex({ robots: 'index' }, { robots: 'noindex' })              // false
 
 ### `/files` — listing the files under a folder, staying inside one
 
-#### `walkFiles(dir: string, { dotfiles = false, ext, relative = false, symlinks = true, within } = {}): string[]`
+#### `walkFiles(dir: string, { dotfiles = false, ext, relative = false, symlinks = true, within, onSkip } = {}): string[]`
 
 Every regular file under `dir`, synchronously, depth first, the entries of each folder in byte order (so `a/z.md` comes before `a.md`, and `B.md` before `a.md`), the same on every machine. Symbolic links are followed: a linked file is listed under the link's name, a linked folder is walked (under each name it is linked by), a dangling link is skipped, and a link back to a folder already being walked is not entered again. A `dir` that does not exist or is no folder gives `[]`.
 
@@ -743,6 +743,7 @@ Every regular file under `dir`, synchronously, depth first, the entries of each 
 -   `relative`: paths relative to `dir`, with the platform separator, instead of absolute ones.
 -   `symlinks`: follow symbolic links (the default). With `false`, no link below `dir` is followed: a linked folder is not entered and a linked file is not listed, decided by the entry's own type (`lstat`), never by its target. Use it for a folder you do not trust, such as a checkout of someone else's repository, so a link cannot reach files outside it. `dir` itself is still resolved.
 -   `within` (since 1.13.0): a folder the walk must stay in. Links are still followed, but nothing whose real path leaves `within` (checked with `isInsideReal`) is listed or entered, `dir` included, so a `dir` that leads out of it gives `[]`. Use it when links inside a checkout are fine but links out of it are not. Without it nothing is checked and the result is the same as before.
+-   `onSkip` (since 1.14.0): a function called with the absolute path of each entry the walk skips because it leaves `within`, under the link's name as the walk met it, or with `dir` itself when that leads out. Each link is reported once, also when a second link inside `within` leads to it again. Only the path is passed: the target is never stat'ed or read, so a link to an outside file is reported whatever `ext` asks for, and a dot link `dotfiles: false` skips anyway is not. Use it to tell the user which links were left out. Without it the result is the same as before.
 
 With the defaults and `relative: true` it lists a pages folder as core does; with `dotfiles: true` it lists an assets folder as core copies it (core then drops OS junk such as `.DS_Store` by name).
 
@@ -754,6 +755,7 @@ walkFiles('pages', { relative: true, ext: '.md' })       // only Markdown files
 walkFiles('/site/assets', { dotfiles: true })            // ['/site/assets/.well-known/security.txt', '/site/assets/css/main.css']
 walkFiles('/checkout/pages', { ext: '.md', symlinks: false }) // links inside the checkout are skipped
 walkFiles('/checkout/pages', { ext: '.md', within: '/checkout' }) // links out of the checkout are skipped
+walkFiles('/checkout/pages', { within: '/checkout', onSkip: (abs) => skipped.push(abs) }) // ... and named
 ```
 
 #### `isInsideReal(root: string, target: string): boolean`

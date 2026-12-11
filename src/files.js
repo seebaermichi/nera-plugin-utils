@@ -106,7 +106,11 @@ const extensionList = (ext) => {
  * not. A `dir` that does not exist or is no folder gives `[]`. With `within`,
  * nothing whose real path leaves that folder is listed or entered (checked
  * with `isInsideReal`), `dir` included: a link out of the folder is skipped
- * like a dangling one.
+ * like a dangling one. `onSkip` hears of each such skip: once per link (or
+ * for `dir` itself), with the absolute path as the walk met it, under the
+ * link's name, also when a second inside link leads to it again. Only the
+ * path is passed; the target is never stat'ed or read, so a skipped link to
+ * a file is reported whatever `ext` asks for.
  *
  * @param {string} dir the folder to walk
  * @param {object} [options]
@@ -122,16 +126,26 @@ const extensionList = (ext) => {
  *     by its target)
  * @param {string} [options.within] list and enter only what lies inside
  *     this folder once links are followed; without it nothing is checked
+ * @param {(abs: string) => void} [options.onSkip] called with the absolute
+ *     path of each entry (or `dir`) skipped because it leaves `within`
  * @returns {string[]}
  * @example walkFiles('pages', { relative: true }) // ['blog/a.md', 'index.md']
  */
-export function walkFiles(dir, { dotfiles = false, ext, relative = false, symlinks = true, within } = {}) {
+export function walkFiles(dir, { dotfiles = false, ext, relative = false, symlinks = true, within, onSkip } = {}) {
     const root = path.resolve(dir)
     const extensions = extensionList(ext)
     const files = []
     const keep = (name) => !extensions || extensions.includes(path.extname(name))
     const add = (full) => files.push(relative ? path.relative(root, full) : full)
     const allowed = (full) => within === undefined || isInsideReal(within, full)
+    // Links already reported, by where the link itself lies (its folder's
+    // real path plus its name), so a second way to it does not report it again.
+    const skipped = new Set()
+    const skip = (full, location) => {
+        if (!onSkip || skipped.has(location)) return
+        skipped.add(location)
+        onSkip(full)
+    }
 
     // Without links nothing can loop, and the entry's own type (`lstat`,
     // which the Dirent carries) decides: a link is neither folder nor file.
@@ -163,7 +177,10 @@ export function walkFiles(dir, { dotfiles = false, ext, relative = false, symlin
         for (const name of names) {
             if (!dotfiles && name.startsWith('.')) continue
             const full = path.join(folder, name)
-            if (!allowed(full)) continue
+            if (!allowed(full)) {
+                skip(full, path.join(real, name))
+                continue
+            }
             let stat
             try {
                 stat = fs.statSync(full)
@@ -178,7 +195,10 @@ export function walkFiles(dir, { dotfiles = false, ext, relative = false, symlin
         }
     }
 
-    if (!allowed(root)) return files
+    if (!allowed(root)) {
+        skip(root, root)
+        return files
+    }
     if (!fs.statSync(root, { throwIfNoEntry: false })?.isDirectory()) return files
     if (symlinks) walk(root, new Set())
     else walkPhysical(root)

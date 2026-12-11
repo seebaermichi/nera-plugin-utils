@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.14.0] - 2026-12-11
+
+### Added
+
+-   **`@nera-static/plugin-utils/files`**: `walkFiles` takes `onSkip(abs)`,
+    called once for each link (or `dir` itself) the walk skips because it
+    leaves `within`, with the path as the walk met it, so a tool can name
+    the links it left out. Only the path is passed; the target is never
+    stat'ed or read. Without it the result is unchanged
+
 ## [1.13.0] - 2026-12-10
 
 Staying inside a folder, for tools that read a checkout they do not trust
