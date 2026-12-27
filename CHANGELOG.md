@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.16.0] - 2026-12-27
+
+### Added
+
+-   **`@nera-static/plugin-utils/process`**, a new subpath for tools that run
+    npm and other child processes:
+    -   `killTree(child, { signal })` ends a child and everything it started:
+        its process group on POSIX (spawn it with `detached: true`), its
+        process tree through `taskkill /T /F` on Windows. A child that has
+        exited or never started is left alone
+    -   `npmErrorLines(output)` gives npm's own error lines without the
+        `npm error` / `npm ERR!` prefix, up to the pointer to its debug log
+
 ## [1.15.0] - 2026-12-11
 
 ### Added

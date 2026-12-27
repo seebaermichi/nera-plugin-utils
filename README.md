@@ -175,7 +175,7 @@ process.exit(result ? 0 : 1)
 
 ## 🧩 Shared helpers (subpath exports)
 
-Since 1.7.0 the helpers that Nera plugins, core and the tools used to copy from each other live here, one subpath per family (1.8.0 added `/html` to `/pages`, 1.9.0 `/files`, 1.11.0 the page-order rule: `orderDate`, `byOrderDate`, `byValue`, 1.13.0 `isInsideReal`, 1.15.0 `/text`). Import them from the subpath, never write a local copy. The `.` export above is unchanged. None of them prints unless that is its job (the logger, the warnings of `pageDate` and `orderDate`), reads globals beyond a `cwd` default of `process.cwd()`, or calls `process.exit`.
+Since 1.7.0 the helpers that Nera plugins, core and the tools used to copy from each other live here, one subpath per family (1.8.0 added `/html` to `/pages`, 1.9.0 `/files`, 1.11.0 the page-order rule: `orderDate`, `byOrderDate`, `byValue`, 1.13.0 `isInsideReal`, 1.15.0 `/text`, 1.16.0 `/process`). Import them from the subpath, never write a local copy. The `.` export above is unchanged. None of them prints unless that is its job (the logger, the warnings of `pageDate` and `orderDate`), reads globals beyond a `cwd` default of `process.cwd()` (and, in `killTree`, the platform and Windows' `SystemRoot`), or calls `process.exit`.
 
 | Subpath | Exports |
 |---|---|
@@ -194,6 +194,7 @@ Since 1.7.0 the helpers that Nera plugins, core and the tools used to copy from 
 | `@nera-static/plugin-utils/pages` | `isRenderedPage`, `isNoindex` |
 | `@nera-static/plugin-utils/files` | `walkFiles`, `isInsideReal` |
 | `@nera-static/plugin-utils/text` | `withLineEndingsOf` |
+| `@nera-static/plugin-utils/process` | `killTree`, `npmErrorLines` |
 
 ### `/values` — checks for parsed YAML and frontmatter
 
@@ -784,6 +785,41 @@ import { withLineEndingsOf } from '@nera-static/plugin-utils/text'
 withLineEndingsOf('lang: en\r\nname: x\r\n', 'lang: en\nname: x\nbase_path: /site\n')
 // 'lang: en\r\nname: x\r\nbase_path: /site\r\n'
 withLineEndingsOf('lang: en\n', 'lang: de\n')   // 'lang: de\n', the rendered text itself
+```
+
+### `/process` — running npm and other children
+
+#### `killTree(child: ChildProcess, { signal = 'SIGKILL' } = {}): void`
+
+Sends `signal` to a child process and everything it started (since 1.16.0). npm starts processes of its own, and `child.kill()` or `spawn`'s `signal` option ends npm alone.
+
+-   On POSIX the signal goes to the child's process group, so spawn the child with `detached: true`. A child without a group of its own is signalled alone. A detached child no longer gets the terminal's Ctrl-C.
+-   On Windows `taskkill /T /F` ends the process tree, always by force, whatever `signal` says. When `taskkill` cannot start, the child alone is ended.
+-   A child that never started, or whose exit Node has already reported, is left alone: its pid may belong to another process by then. Whatever such a child started and left behind keeps running.
+
+It does not wait: listen for the child's `exit` or `close`. `close` also waits for every process that still holds the child's piped output, so a leftover of a child that has exited can delay it, and `killTree` no longer ends that one. The options `platform` and `spawn` exist for tests.
+
+```js
+import { spawn } from 'node:child_process'
+import { killTree } from '@nera-static/plugin-utils/process'
+
+const child = spawn('node', ['build.js'], { detached: process.platform !== 'win32' })
+const timer = setTimeout(() => killTree(child), 60_000)
+child.on('close', () => clearTimeout(timer))
+```
+
+#### `npmErrorLines(output: unknown): string[]`
+
+What npm itself says went wrong (since 1.16.0): its `npm error` lines (`npm ERR!` in older versions) without that prefix, trimmed and without the empty ones. They end before the pointer to npm's debug log. `output` is npm's stderr, or its stdout and stderr together, as a string or a Buffer; without an error line in it the result is `[]`. How many lines to show, and whether `code E404` is one of them, is the caller's choice.
+
+```js
+import { npmErrorLines } from '@nera-static/plugin-utils/process'
+
+npmErrorLines(`npm warn deprecated old@1.0.0
+npm error code E404
+npm error 404 Not Found - GET https://registry.npmjs.org/nope
+npm error A complete log of this run can be found in: /home/me/.npm/_logs/x.log`)
+// ['code E404', '404 Not Found - GET https://registry.npmjs.org/nope']
 ```
 
 ---
