@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.0] - 2026-12-27
+
+### Added
+
+-   **`@nera-static/plugin-utils/urls`**: `publicHref(href, app)` gives the
+    `href` under which a site announces a page, for `joinUrl`. With the new
+    opt-in key `short_index_urls: true` in the site's `config/app.yaml` a
+    trailing `/index.html` becomes `/`; without it nothing changes. `joinUrl`
+    itself still keeps `/index.html`, so a plugin follows the key once it
+    calls `publicHref`
+
 ## [1.17.0] - 2026-12-27
 
 ### Added

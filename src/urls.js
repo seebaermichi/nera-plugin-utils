@@ -65,9 +65,10 @@ export function encodePath(value) {
 /**
  * The absolute URL of a page: `origin` + `basePath` + the logical `href`
  * (`meta.href`), with the path percent-encoded by `encodePath` but
- * otherwise verbatim (`/index.html` stays). `origin` is used as given
- * (from `resolveOrigin`), `basePath` is core's normalised `app.basePath`
- * (`''` or `'/sub'`).
+ * otherwise verbatim (`/index.html` stays; pass `publicHref(href, app)` to
+ * follow the site's `short_index_urls`). `origin` is used as given (from
+ * `resolveOrigin`), `basePath` is core's normalised `app.basePath` (`''` or
+ * `'/sub'`).
  *
  * @param {string} origin
  * @param {string} [basePath]
@@ -76,6 +77,23 @@ export function encodePath(value) {
  */
 export function joinUrl(origin, basePath, href) {
     return `${origin}${encodePath(`${basePath || ''}${href}`)}`
+}
+
+/**
+ * The `href` under which a site announces a page (canonical link, sitemap,
+ * structured data, feed), for `joinUrl`: with `short_index_urls: true` in
+ * config/app.yaml a trailing `/index.html` becomes `/`. Without the key, or
+ * with any value but `true`, and for every other `href`, it comes back
+ * unchanged. `meta.href` itself stays the page's identity: look pages up by
+ * it, never by the result.
+ *
+ * @param {unknown} href the page's `meta.href`
+ * @param {{ short_index_urls?: unknown }} [app]
+ * @returns {unknown} e.g. `'/en/'` for `'/en/index.html'`
+ */
+export function publicHref(href, app) {
+    if (app?.short_index_urls !== true || typeof href !== 'string') return href
+    return href.replace(/\/index\.html$/, '/')
 }
 
 /**

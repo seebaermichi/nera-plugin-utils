@@ -5,6 +5,7 @@ import {
     resolveOrigin,
     encodePath,
     joinUrl,
+    publicHref,
     siteUrl,
     normalizeBasePath,
     withBasePath,
@@ -113,6 +114,56 @@ describe('joinUrl', () => {
 
     it('uses the origin as given', () => {
         expect(joinUrl('https://ex.com/ ', '', '/a.html')).toBe('https://ex.com/ /a.html')
+    })
+})
+
+describe('publicHref', () => {
+    const short = { short_index_urls: true }
+
+    it.each([
+        ['no app', undefined],
+        ['a null app', null],
+        ['the key missing', {}],
+        ['false', { short_index_urls: false }],
+        ['the string "true"', { short_index_urls: 'true' }],
+        ['1', { short_index_urls: 1 }],
+    ])('leaves /index.html alone with %s', (_, app) => {
+        expect(publicHref('/index.html', app)).toBe('/index.html')
+        expect(publicHref('/en/index.html', app)).toBe('/en/index.html')
+    })
+
+    it.each([
+        ['the root page', '/index.html', '/'],
+        ['a language folder', '/en/index.html', '/en/'],
+        ['a nested folder', '/blog/2026/index.html', '/blog/2026/'],
+        ['only the last segment', '/index.html/index.html', '/index.html/'],
+    ])('shortens %s', (_, href, expected) => {
+        expect(publicHref(href, short)).toBe(expected)
+    })
+
+    it.each([
+        ['a file name that ends in index.html', '/myindex.html'],
+        ['another page', '/blog/post.html'],
+        ['a longer extension', '/index.html.html'],
+        ['another character for the dot', '/index-html'],
+        ['a query', '/index.html?page=2'],
+        ['a fragment', '/index.html#top'],
+        ['an already short URL', '/'],
+        ['an href without a slash', 'index.html'],
+        ['undefined', undefined],
+        ['null', null],
+        ['a number', 5],
+    ])('leaves %s alone', (_, href) => {
+        expect(publicHref(href, short)).toBe(href)
+    })
+
+    it.each([
+        ['the root page', '', '/index.html', 'https://ex.com/'],
+        ['a site with a base path', '/sub', '/index.html', 'https://ex.com/sub/'],
+        ['a folder under a base path', '/sub', '/en/index.html', 'https://ex.com/sub/en/'],
+        ['a non-ASCII folder', '', '/über/index.html', 'https://ex.com/%C3%BCber/'],
+    ])('gives joinUrl the short URL of %s', (_, basePath, href, expected) => {
+        expect(joinUrl('https://ex.com', basePath, publicHref(href, short))).toBe(expected)
     })
 })
 

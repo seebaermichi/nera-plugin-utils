@@ -175,7 +175,7 @@ process.exit(result ? 0 : 1)
 
 ## 🧩 Shared helpers (subpath exports)
 
-Since 1.7.0 the helpers that Nera plugins, core and the tools used to copy from each other live here, one subpath per family (1.8.0 added `/html` to `/pages`, 1.9.0 `/files`, 1.11.0 the page-order rule: `orderDate`, `byOrderDate`, `byValue`, 1.13.0 `isInsideReal`, 1.15.0 `/text`, 1.16.0 `/process`, 1.17.0 `killSurvivors`). Import them from the subpath, never write a local copy. The `.` export above is unchanged. None of them prints unless that is its job (the logger, the warnings of `pageDate` and `orderDate`), reads globals beyond a `cwd` default of `process.cwd()` (and, in `/process`, the platform and Windows' `SystemRoot`), or calls `process.exit`.
+Since 1.7.0 the helpers that Nera plugins, core and the tools used to copy from each other live here, one subpath per family (1.8.0 added `/html` to `/pages`, 1.9.0 `/files`, 1.11.0 the page-order rule: `orderDate`, `byOrderDate`, `byValue`, 1.13.0 `isInsideReal`, 1.15.0 `/text`, 1.16.0 `/process`, 1.17.0 `killSurvivors`, 1.18.0 `publicHref`). Import them from the subpath, never write a local copy. The `.` export above is unchanged. None of them prints unless that is its job (the logger, the warnings of `pageDate` and `orderDate`), reads globals beyond a `cwd` default of `process.cwd()` (and, in `/process`, the platform and Windows' `SystemRoot`), or calls `process.exit`.
 
 | Subpath | Exports |
 |---|---|
@@ -188,7 +188,7 @@ Since 1.7.0 the helpers that Nera plugins, core and the tools used to copy from 
 | `@nera-static/plugin-utils/lang` | `siteLang`, `pageLang`, `siteLanguages`, `isLanguageMap`, `localize` |
 | `@nera-static/plugin-utils/dates` | `toDate`, `formatW3C`, `PUBLISHED_KEYS`, `UPDATED_KEYS`, `pageDate`, `orderDate`, `byDate`, `byOrderDate` |
 | `@nera-static/plugin-utils/sort` | `byString`, `byHref`, `byValue` |
-| `@nera-static/plugin-utils/urls` | `resolveOrigin`, `encodePath`, `joinUrl`, `siteUrl`, `normalizeBasePath`, `withBasePath`, `stripBasePath`, `hasScheme`, `isInside`, `srcsetUrls`, `mapSrcset` |
+| `@nera-static/plugin-utils/urls` | `resolveOrigin`, `encodePath`, `joinUrl`, `publicHref`, `siteUrl`, `normalizeBasePath`, `withBasePath`, `stripBasePath`, `hasScheme`, `isInside`, `srcsetUrls`, `mapSrcset` |
 | `@nera-static/plugin-utils/frontmatter` | `FRONTMATTER_OPTIONS`, `splitFrontmatter` |
 | `@nera-static/plugin-utils/glob` | `matchesPattern`, `matchesAny`, `IGNORE_FILE`, `readIgnoreList`, `isIgnoredAsset` |
 | `@nera-static/plugin-utils/pages` | `isRenderedPage`, `isNoindex` |
@@ -589,7 +589,17 @@ Absolute URLs are percent-encoded, so a canonical link, a sitemap `<loc>` and a 
 
 #### `joinUrl(origin: string, basePath: string, href: string): string`
 
-The absolute URL of a page: `origin` + `basePath` + `href` (`meta.href`), the path encoded by `encodePath`, otherwise verbatim (`/index.html` stays).
+The absolute URL of a page: `origin` + `basePath` + `href` (`meta.href`), the path encoded by `encodePath`, otherwise verbatim. On its own it keeps `/index.html`; pass `publicHref(meta.href, app)` as `href` to follow the site's `short_index_urls`.
+
+#### `publicHref(href: unknown, app?: object): unknown`
+
+The `href` under which a site announces a page in absolute URLs, such as a canonical link or a sitemap `<loc>` (since 1.18.0). A site opts in to short index URLs in its `config/app.yaml`:
+
+```yaml
+short_index_urls: true
+```
+
+Then a trailing `/index.html` becomes `/` (`/en/index.html` → `/en/`). Without the key, or with any value but `true`, and for every other `href` (`/myindex.html`, `/blog/post.html`, a non-string), `href` comes back unchanged. The key only affects plugins that call this helper. `meta.href` stays the page's identity: look pages up by it, never by the result.
 
 #### `siteUrl(origin: string, basePath?: string): string`
 
@@ -626,7 +636,7 @@ The URLs of a `srcset`, by the HTML standard's candidate rule: a URL ends at whi
 ```js
 import {
     encodePath, hasScheme, isInside, joinUrl, mapSrcset, normalizeBasePath,
-    resolveOrigin, siteUrl, srcsetUrls, stripBasePath, withBasePath,
+    publicHref, resolveOrigin, siteUrl, srcsetUrls, stripBasePath, withBasePath,
 } from '@nera-static/plugin-utils/urls'
 
 resolveOrigin({ app: { origin: ' https://ex.com/ ' } })   // 'https://ex.com'
@@ -635,6 +645,11 @@ encodePath('/über uns.html')                     // '/%C3%BCber%20uns.html'
 encodePath('/%C3%BCber.html')                    // '/%C3%BCber.html'
 joinUrl('https://ex.com', '/sub', '/über uns.html')   // 'https://ex.com/sub/%C3%BCber%20uns.html'
 siteUrl('https://ex.com', '/sub/')               // 'https://ex.com/sub'
+
+const app = { short_index_urls: true }           // config/app.yaml
+publicHref('/en/index.html', app)                // '/en/'
+publicHref('/en/index.html', {})                 // '/en/index.html'
+joinUrl('https://ex.com', '/sub', publicHref('/index.html', app))   // 'https://ex.com/sub/'
 
 normalizeBasePath('nera-website/')               // '/nera-website'
 normalizeBasePath('/')                           // ''
