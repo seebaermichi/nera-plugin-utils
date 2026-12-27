@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { escapeHtml, escapeXml, escapeRegExp } from '../src/html.js'
+import { dropIgnoredElements, escapeHtml, escapeXml, escapeRegExp } from '../src/html.js'
 
 describe('escapeHtml', () => {
     it('escapes the five HTML special characters, the apostrophe as &#39;', () => {
@@ -77,5 +77,50 @@ describe('escapeRegExp', () => {
         expect(escapeRegExp(1.5)).toBe('1\\.5')
         expect(escapeRegExp(null)).toBe('')
         expect(escapeRegExp(undefined)).toBe('')
+    })
+})
+
+describe('dropIgnoredElements', () => {
+    it('drops a marked element with everything inside it', () => {
+        expect(dropIgnoredElements('<p>a</p><div data-search-ignore>x <div>y</div> z</div><p>b</p>')).toBe('<p>a</p><p>b</p>')
+    })
+
+    it('drops a marked void element alone', () => {
+        expect(dropIgnoredElements('a<img src="x.png" data-search-ignore alt="Logo">b<br data-search-ignore/>c')).toBe('abc')
+    })
+
+    it('reads the attribute with a value and in any case of the tag', () => {
+        expect(dropIgnoredElements('a<SPAN data-search-ignore="">x</span>b')).toBe('ab')
+    })
+
+    it('keeps an element whose attribute only starts like the marker', () => {
+        const html = '<p data-search-ignored-not>kept</p>'
+
+        expect(dropIgnoredElements(html)).toBe(html)
+    })
+
+    it('drops an unclosed marked element to the end', () => {
+        expect(dropIgnoredElements('<p>Text</p><div data-search-ignore>Copy <p>more</p>')).toBe('<p>Text</p>')
+    })
+
+    it('gives the same result on a second call', () => {
+        const html = 'a<b data-search-ignore>x</b>c<i data-search-ignore>y</i>d'
+
+        expect(dropIgnoredElements(html)).toBe('acd')
+        expect(dropIgnoredElements(html)).toBe('acd')
+    })
+
+    it('leaves the link around a hidden hint intact', () => {
+        const hint = '<span class="nera-new-tab-hint" data-search-ignore style="position:absolute"> (opens in new tab)</span>'
+
+        expect(dropIgnoredElements(`<p>See <a href="https://example.com" target="_blank">the docs${hint}</a>.</p>`))
+            .toBe('<p>See <a href="https://example.com" target="_blank">the docs</a>.</p>')
+    })
+
+    it('returns HTML without a marked element unchanged', () => {
+        const html = '<p>Plain <em>text</em> &amp; more</p>\n<pre><code>x</code></pre>'
+
+        expect(dropIgnoredElements(html)).toBe(html)
+        expect(dropIgnoredElements('')).toBe('')
     })
 })

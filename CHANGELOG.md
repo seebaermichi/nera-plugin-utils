@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.19.0] - 2026-12-27
+
+### Added
+
+-   **`@nera-static/plugin-utils/html`**: `dropIgnoredElements(html)` gives
+    `html` without every element marked `data-search-ignore`, its content
+    included. It is the helper `@nera-static/plugin-search` used for its
+    index, moved here unchanged so that a feed can leave the same interface
+    text out
+
 ## [1.18.0] - 2026-12-27
 
 ### Added

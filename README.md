@@ -175,7 +175,7 @@ process.exit(result ? 0 : 1)
 
 ## 🧩 Shared helpers (subpath exports)
 
-Since 1.7.0 the helpers that Nera plugins, core and the tools used to copy from each other live here, one subpath per family (1.8.0 added `/html` to `/pages`, 1.9.0 `/files`, 1.11.0 the page-order rule: `orderDate`, `byOrderDate`, `byValue`, 1.13.0 `isInsideReal`, 1.15.0 `/text`, 1.16.0 `/process`, 1.17.0 `killSurvivors`, 1.18.0 `publicHref`). Import them from the subpath, never write a local copy. The `.` export above is unchanged. None of them prints unless that is its job (the logger, the warnings of `pageDate` and `orderDate`), reads globals beyond a `cwd` default of `process.cwd()` (and, in `/process`, the platform and Windows' `SystemRoot`), or calls `process.exit`.
+Since 1.7.0 the helpers that Nera plugins, core and the tools used to copy from each other live here, one subpath per family (1.8.0 added `/html` to `/pages`, 1.9.0 `/files`, 1.11.0 the page-order rule: `orderDate`, `byOrderDate`, `byValue`, 1.13.0 `isInsideReal`, 1.15.0 `/text`, 1.16.0 `/process`, 1.17.0 `killSurvivors`, 1.18.0 `publicHref`, 1.19.0 `dropIgnoredElements`). Import them from the subpath, never write a local copy. The `.` export above is unchanged. None of them prints unless that is its job (the logger, the warnings of `pageDate` and `orderDate`), reads globals beyond a `cwd` default of `process.cwd()` (and, in `/process`, the platform and Windows' `SystemRoot`), or calls `process.exit`.
 
 | Subpath | Exports |
 |---|---|
@@ -184,7 +184,7 @@ Since 1.7.0 the helpers that Nera plugins, core and the tools used to copy from 
 | `@nera-static/plugin-utils/config` | `getConfig`, `loadPluginConfig`, `createConfigReader` |
 | `@nera-static/plugin-utils/packages` | `requireFromSite`, `ownVersion`, `isPluginPackage`, `pluginShortName`, `pluginPackage`, `themePackage` |
 | `@nera-static/plugin-utils/guard` | `satisfiesFloor`, `coreVersion`, `assertCoreVersion`, `GET_ASSETS_CORE` |
-| `@nera-static/plugin-utils/html` | `escapeHtml`, `escapeXml`, `escapeRegExp` |
+| `@nera-static/plugin-utils/html` | `escapeHtml`, `escapeXml`, `escapeRegExp`, `dropIgnoredElements` |
 | `@nera-static/plugin-utils/lang` | `siteLang`, `pageLang`, `siteLanguages`, `isLanguageMap`, `localize` |
 | `@nera-static/plugin-utils/dates` | `toDate`, `formatW3C`, `PUBLISHED_KEYS`, `UPDATED_KEYS`, `pageDate`, `orderDate`, `byDate`, `byOrderDate` |
 | `@nera-static/plugin-utils/sort` | `byString`, `byHref`, `byValue` |
@@ -407,7 +407,7 @@ satisfiesFloor('4.13.0-beta.1', '4.13.0')   // false
 satisfiesFloor('latest', '4.13.0')          // false
 ```
 
-### `/html` — escaping
+### `/html` — escaping, and content that leaves the page
 
 Each escaper takes any value: `null` and `undefined` give `''`, everything else is converted with `String()` first. Each escapes once (`&amp;` becomes `&amp;amp;`).
 
@@ -432,6 +432,17 @@ escapeHtml(null)                       // ''
 escapeHtml(42)                         // '42'
 escapeXml('Tom & Jerry\'s\u0007')      // 'Tom &amp; Jerry&apos;s' (the BEL is dropped)
 escapeRegExp('a.b*(c)')                // 'a\\.b\\*\\(c\\)'
+```
+
+#### `dropIgnoredElements(html: string): string`
+
+`html` without every element marked `data-search-ignore`, its content included. A plugin that adds interface text to a page's `content` (the bar of a code block with its "Copy" button, the hidden hint of a link that opens in a new tab) marks it with the attribute; a plugin that takes the content out of the page (a search index, a feed) calls this first. Nested elements of the same name are counted, a void element is dropped alone, an element that is never closed is dropped to the end, and HTML without a marked element comes back unchanged. It scans the generated HTML with regular expressions and is no HTML parser.
+
+```js
+import { dropIgnoredElements } from '@nera-static/plugin-utils/html'
+
+dropIgnoredElements('<p>a</p><div data-search-ignore>Copy <div>x</div></div><p>b</p>')
+// '<p>a</p><p>b</p>'
 ```
 
 ### `/lang` — languages and translated values
