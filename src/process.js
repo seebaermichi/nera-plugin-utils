@@ -42,8 +42,8 @@ function killWindowsTree(child, signal, spawn) {
  * Does nothing for a child that never started or whose exit Node has already
  * reported: its pid may belong to another process by then. What such a child
  * left behind keeps running, and holds back `close` while it has the child's
- * piped output. It does not wait either, so listen for the child's `exit` or
- * `close`.
+ * piped output; `killSurvivors` ends it. It does not wait either, so listen for
+ * the child's `exit` or `close`.
  *
  * @param {import('node:child_process').ChildProcess} child
  * @param {object} [options]
@@ -63,6 +63,38 @@ export function killTree(child, { signal = 'SIGKILL', platform = process.platfor
     } catch {
         // No group of that id: the child was not spawned `detached`.
         child.kill(signal)
+    }
+}
+
+/**
+ * Sends SIGKILL to what an exited child left behind: the rest of its process
+ * group, so spawn the child with `detached: true`. A process that moved to a
+ * group of its own is not found. Windows has no process groups, so there it
+ * does nothing.
+ *
+ * When it is safe to call: first in the child's `exit` listener itself, then
+ * again for as long as it returns `true`, and never once it has returned
+ * `false`. A group keeps its id while it has a member; after that the id is
+ * free, and the next call could kill a group that has nothing to do with the
+ * child. For a child that is still running use `killTree`: this one would kill
+ * it with its group.
+ *
+ * It does not wait: `true` says that something was left and has been sent the
+ * signal, so call it again a little later to see it gone. Give up after a
+ * while, because a killed process counts until its parent has collected it.
+ *
+ * @param {import('node:child_process').ChildProcess} child
+ * @param {object} [options]
+ * @param {NodeJS.Platform} [options.platform] injected in tests
+ * @returns {boolean} `false` when nothing is left that can be signalled, when
+ *     the child never started, and always on Windows
+ */
+export function killSurvivors(child, { platform = process.platform } = {}) {
+    if (!child.pid || platform === 'win32') return false
+    try {
+        return process.kill(-child.pid, 'SIGKILL')
+    } catch {
+        return false
     }
 }
 

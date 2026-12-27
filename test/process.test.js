@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { EventEmitter, once } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { killTree, npmErrorLines } from '../src/process.js'
+import { killSurvivors, killTree, npmErrorLines } from '../src/process.js'
 
 const HANG = 'setInterval(() => {}, 1000)'
 // Starts a child of its own, prints its pid and hangs like it.
@@ -9,6 +9,16 @@ const PARENT = `
     const child = require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(HANG)}])
     child.on('spawn', () => console.log(child.pid))
     ${HANG}
+`
+
+// Like PARENT, but exits by itself and leaves its child running.
+const LEAVER = `
+    const { spawn } = require('node:child_process')
+    const child = spawn(process.execPath, ['-e', ${JSON.stringify(HANG)}], { stdio: 'ignore' })
+    child.on('spawn', () => {
+        console.log(child.pid)
+        child.unref()
+    })
 `
 
 const started = new Set()
@@ -31,7 +41,7 @@ const isAlive = (pid) => {
 
 const gone = (pid) => vi.waitFor(() => expect(isAlive(pid)).toBe(false), { timeout: 3000 })
 
-// The pid of the grandchild, once `PARENT` has printed it.
+// The pid of the grandchild, once `PARENT` or `LEAVER` has printed it.
 const grandchildOf = async (child) => {
     const [chunk] = await once(child.stdout, 'data')
     const pid = Number(chunk)
@@ -153,6 +163,50 @@ describe('killTree on Windows', () => {
         const run = vi.fn()
         killTree(running(state), { platform: 'win32', spawn: run })
         expect(run).not.toHaveBeenCalled()
+    })
+})
+
+describe.skipIf(process.platform === 'win32')('killSurvivors on POSIX', () => {
+    it('ends what an exited child left behind and says when nothing is left', async () => {
+        const child = node(LEAVER, { detached: true })
+        const exited = once(child, 'exit')
+        const grandchild = await grandchildOf(child)
+        expect(await exited).toEqual([0, null])
+        expect(isAlive(grandchild)).toBe(true)
+
+        expect(killSurvivors(child)).toBe(true)
+
+        await gone(grandchild)
+        expect(killSurvivors(child)).toBe(false)
+    })
+
+    it('sends SIGKILL to the group of the child and nothing else', () => {
+        const kill = vi.spyOn(process, 'kill').mockReturnValue(true)
+        expect(killSurvivors({ pid: 4321, exitCode: 0, signalCode: null })).toBe(true)
+        expect(kill).toHaveBeenCalledExactlyOnceWith(-4321, 'SIGKILL')
+    })
+
+    it('is false for a child that left nothing behind', async () => {
+        const child = node('', { detached: true })
+        await once(child, 'exit')
+        expect(killSurvivors(child)).toBe(false)
+    })
+
+    it('signals nothing for a child that never started', async () => {
+        const child = spawn('/no/such/command', { detached: true })
+        await once(child, 'error')
+        const kill = vi.spyOn(process, 'kill')
+
+        expect(killSurvivors(child)).toBe(false)
+        expect(kill).not.toHaveBeenCalled()
+    })
+})
+
+describe('killSurvivors on Windows', () => {
+    it('signals nothing', () => {
+        const kill = vi.spyOn(process, 'kill')
+        expect(killSurvivors({ pid: 4321, exitCode: 0, signalCode: null }, { platform: 'win32' })).toBe(false)
+        expect(kill).not.toHaveBeenCalled()
     })
 })
 

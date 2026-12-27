@@ -175,7 +175,7 @@ process.exit(result ? 0 : 1)
 
 ## 🧩 Shared helpers (subpath exports)
 
-Since 1.7.0 the helpers that Nera plugins, core and the tools used to copy from each other live here, one subpath per family (1.8.0 added `/html` to `/pages`, 1.9.0 `/files`, 1.11.0 the page-order rule: `orderDate`, `byOrderDate`, `byValue`, 1.13.0 `isInsideReal`, 1.15.0 `/text`, 1.16.0 `/process`). Import them from the subpath, never write a local copy. The `.` export above is unchanged. None of them prints unless that is its job (the logger, the warnings of `pageDate` and `orderDate`), reads globals beyond a `cwd` default of `process.cwd()` (and, in `killTree`, the platform and Windows' `SystemRoot`), or calls `process.exit`.
+Since 1.7.0 the helpers that Nera plugins, core and the tools used to copy from each other live here, one subpath per family (1.8.0 added `/html` to `/pages`, 1.9.0 `/files`, 1.11.0 the page-order rule: `orderDate`, `byOrderDate`, `byValue`, 1.13.0 `isInsideReal`, 1.15.0 `/text`, 1.16.0 `/process`, 1.17.0 `killSurvivors`). Import them from the subpath, never write a local copy. The `.` export above is unchanged. None of them prints unless that is its job (the logger, the warnings of `pageDate` and `orderDate`), reads globals beyond a `cwd` default of `process.cwd()` (and, in `/process`, the platform and Windows' `SystemRoot`), or calls `process.exit`.
 
 | Subpath | Exports |
 |---|---|
@@ -194,7 +194,7 @@ Since 1.7.0 the helpers that Nera plugins, core and the tools used to copy from 
 | `@nera-static/plugin-utils/pages` | `isRenderedPage`, `isNoindex` |
 | `@nera-static/plugin-utils/files` | `walkFiles`, `isInsideReal` |
 | `@nera-static/plugin-utils/text` | `withLineEndingsOf` |
-| `@nera-static/plugin-utils/process` | `killTree`, `npmErrorLines` |
+| `@nera-static/plugin-utils/process` | `killTree`, `killSurvivors`, `npmErrorLines` |
 
 ### `/values` — checks for parsed YAML and frontmatter
 
@@ -795,9 +795,9 @@ Sends `signal` to a child process and everything it started (since 1.16.0). npm 
 
 -   On POSIX the signal goes to the child's process group, so spawn the child with `detached: true`. A child without a group of its own is signalled alone. A detached child no longer gets the terminal's Ctrl-C.
 -   On Windows `taskkill /T /F` ends the process tree, always by force, whatever `signal` says. When `taskkill` cannot start, the child alone is ended.
--   A child that never started, or whose exit Node has already reported, is left alone: its pid may belong to another process by then. Whatever such a child started and left behind keeps running.
+-   A child that never started, or whose exit Node has already reported, is left alone: its pid may belong to another process by then. Whatever such a child started and left behind keeps running; `killSurvivors` ends it.
 
-It does not wait: listen for the child's `exit` or `close`. `close` also waits for every process that still holds the child's piped output, so a leftover of a child that has exited can delay it, and `killTree` no longer ends that one. The options `platform` and `spawn` exist for tests.
+It does not wait: listen for the child's `exit` or `close`. `close` also waits for every process that still holds the child's piped output, so a leftover of a child that has exited can delay it, and only `killSurvivors` ends that one. The options `platform` and `spawn` exist for tests.
 
 ```js
 import { spawn } from 'node:child_process'
@@ -806,6 +806,31 @@ import { killTree } from '@nera-static/plugin-utils/process'
 const child = spawn('node', ['build.js'], { detached: process.platform !== 'win32' })
 const timer = setTimeout(() => killTree(child), 60_000)
 child.on('close', () => clearTimeout(timer))
+```
+
+#### `killSurvivors(child: ChildProcess): boolean`
+
+Sends SIGKILL to what an exited child left behind in its process group (since 1.17.0), so spawn the child with `detached: true`. Returns `true` when something was left and has been sent the signal, `false` when nothing is left that can be signalled or the child never started.
+
+-   **When it is safe to call:** first in the child's `exit` listener itself, then again for as long as it returns `true`, and never once it has returned `false`. A group keeps its id while it has a member; after that the id is free, and the next call could kill a group that has nothing to do with the child.
+-   A child that is still running would be killed with its group: use `killTree` for that one.
+-   It does not wait. To see the leftovers gone, call it again a little later, and give up after a while: a killed process counts until its parent has collected it.
+-   A process that moved to a group of its own is not found. Windows has no process groups, so there it does nothing and returns `false`.
+
+The option `platform` exists for tests.
+
+```js
+import { spawn } from 'node:child_process'
+import { killSurvivors } from '@nera-static/plugin-utils/process'
+
+const child = spawn('node', ['build.js'], { detached: process.platform !== 'win32' })
+child.on('exit', () => {
+    const giveUpAt = performance.now() + 1000
+    const endLeftovers = () => {
+        if (killSurvivors(child) && performance.now() < giveUpAt) setTimeout(endLeftovers, 10)
+    }
+    endLeftovers()
+})
 ```
 
 #### `npmErrorLines(output: unknown): string[]`
