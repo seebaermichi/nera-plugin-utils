@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.20.0] - 2027-01-01
+
+### Added
+
+-   **`@nera-static/plugin-utils/dom`**: helpers to read and change rendered
+    HTML: `parseFragment`, `serializeFragment`, `childNodesOf`, `elementsIn`,
+    `closestElement`, `textContentOf`, `getAttribute`, `setAttribute`,
+    `removeAttribute`, `attributesOf`, `createElement`, `appendNodes` and
+    `replaceNode`. They replace `cheerio` in the plugins that rewrite a page's
+    `content`, whose current release depends on a vulnerable `domutils`
+
+### Changed
+
+-   New runtime dependency `parse5`. It is installed with the package and
+    loaded only through `/dom`
+
 ## [1.19.0] - 2026-12-27
 
 ### Added

@@ -175,7 +175,7 @@ process.exit(result ? 0 : 1)
 
 ## 🧩 Shared helpers (subpath exports)
 
-Since 1.7.0 the helpers that Nera plugins, core and the tools used to copy from each other live here, one subpath per family (1.8.0 added `/html` to `/pages`, 1.9.0 `/files`, 1.11.0 the page-order rule: `orderDate`, `byOrderDate`, `byValue`, 1.13.0 `isInsideReal`, 1.15.0 `/text`, 1.16.0 `/process`, 1.17.0 `killSurvivors`, 1.18.0 `publicHref`, 1.19.0 `dropIgnoredElements`). Import them from the subpath, never write a local copy. The `.` export above is unchanged. None of them prints unless that is its job (the logger, the warnings of `pageDate` and `orderDate`), reads globals beyond a `cwd` default of `process.cwd()` (and, in `/process`, the platform and Windows' `SystemRoot`), or calls `process.exit`.
+Since 1.7.0 the helpers that Nera plugins, core and the tools used to copy from each other live here, one subpath per family (1.8.0 added `/html` to `/pages`, 1.9.0 `/files`, 1.11.0 the page-order rule: `orderDate`, `byOrderDate`, `byValue`, 1.13.0 `isInsideReal`, 1.15.0 `/text`, 1.16.0 `/process`, 1.17.0 `killSurvivors`, 1.18.0 `publicHref`, 1.19.0 `dropIgnoredElements`, 1.20.0 `/dom`). Import them from the subpath, never write a local copy. The `.` export above is unchanged. None of them prints unless that is its job (the logger, the warnings of `pageDate` and `orderDate`), reads globals beyond a `cwd` default of `process.cwd()` (and, in `/process`, the platform and Windows' `SystemRoot`), or calls `process.exit`.
 
 | Subpath | Exports |
 |---|---|
@@ -195,6 +195,7 @@ Since 1.7.0 the helpers that Nera plugins, core and the tools used to copy from 
 | `@nera-static/plugin-utils/files` | `walkFiles`, `isInsideReal` |
 | `@nera-static/plugin-utils/text` | `withLineEndingsOf` |
 | `@nera-static/plugin-utils/process` | `killTree`, `killSurvivors`, `npmErrorLines` |
+| `@nera-static/plugin-utils/dom` | `parseFragment`, `serializeFragment`, `childNodesOf`, `elementsIn`, `closestElement`, `textContentOf`, `getAttribute`, `setAttribute`, `removeAttribute`, `attributesOf`, `createElement`, `appendNodes`, `replaceNode` |
 
 ### `/values` — checks for parsed YAML and frontmatter
 
@@ -873,6 +874,74 @@ npm error A complete log of this run can be found in: /home/me/.npm/_logs/x.log`
 // ['code E404', '404 Not Found - GET https://registry.npmjs.org/nope']
 ```
 
+### `/dom` — reading and changing rendered HTML
+
+Since 1.20.0. For a plugin that changes elements in a page's `content`: parse it, change the tree, serialize it. The nodes are plain [parse5](https://parse5.js.org) nodes: an element has `tagName`, a text node has `nodeName` `#text` and its text in `value`.
+
+```js
+import {
+    elementsIn, getAttribute, parseFragment, serializeFragment, setAttribute,
+} from '@nera-static/plugin-utils/dom'
+
+const fragment = parseFragment('<p><img src="a.jpg"></p>')
+for (const element of elementsIn(fragment)) {
+    if (element.tagName === 'img' && getAttribute(element, 'alt') === undefined) setAttribute(element, 'alt', '')
+}
+serializeFragment(fragment)   // '<p><img src="a.jpg" alt=""></p>'
+```
+
+#### `parseFragment(source: string): object`
+
+The HTML as a fragment, without `<html>`, `<head>` or `<body>` around it.
+
+#### `serializeFragment(fragment: object): string`
+
+The HTML of everything inside `fragment`. Serializing can normalize markup nobody changed (quotes, entities; `<` and `>` in an attribute value become `&lt;` and `&gt;`), so return the original string when there was nothing to change.
+
+#### `childNodesOf(node: object): object[]`
+
+The direct children, text and comments included; for a `<template>` the one fragment that holds its content.
+
+#### `elementsIn(node: object): object[]`
+
+Every element below `node` in document order, the content of `<template>` included. It is a list, not a live view, so the tree may change while you loop over it.
+
+#### `closestElement(node: object, test: (element) => boolean): object | null`
+
+The first element that passes `test`, from `node` itself upwards.
+
+#### `textContentOf(node: object): string`
+
+The text inside `node`, entities decoded, without comments.
+
+#### `getAttribute(element: object, name: string): string | undefined`
+
+The value, `''` for an attribute without one, `undefined` when it is missing. On an SVG link with both `href` and `xlink:href`, `href` wins.
+
+#### `setAttribute(element: object, name: string, value: unknown): void`
+
+An existing attribute keeps its place, a new one goes last. The value is written with `String()`.
+
+#### `removeAttribute(element: object, name: string): void`
+
+Removes the attribute; a missing one is ignored.
+
+#### `attributesOf(element: object): Record<string, string>`
+
+All attributes as a new object, in their order.
+
+#### `createElement(tagName: string, attributes = {}, children = []): object`
+
+A new element that is not in a tree yet. `children` as in `appendNodes`.
+
+#### `appendNodes(parent: object, nodes: Array<object | string>): void`
+
+Appends `nodes`; one that is already in a tree moves. A string becomes text, never markup.
+
+#### `replaceNode(node: object, nodes: object[]): void`
+
+Puts `nodes` in the place of `node`, which must have a parent and must not be one of them.
+
 ---
 
 ## 🧱 Use Cases
@@ -964,7 +1033,8 @@ Created and maintained by [@seebaermichi](https://github.com/seebaermichi)
 ## 🧩 Compatibility
 
 - **Node.js**: >= 22.12.0
-- **Runtime dependency**: `js-yaml ^5.2.2` only
+- **Runtime dependencies**: `js-yaml ^5.2.2`, and `parse5 ^8.1.1`, which only
+  `/dom` loads
 - **Nera**: no direct dependency on the generator — this package is used by
   plugins, not by the generator itself
 

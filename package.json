@@ -1,7 +1,7 @@
 {
     "name": "@nera-static/plugin-utils",
-    "version": "1.19.0",
-    "description": "Shared helpers for Nera plugins and tools: config loading, template publishing, and subpath exports for values, logging, languages, dates, URLs and base_path, escaping, frontmatter, globs, package names, pages, file listing and child processes",
+    "version": "1.20.0",
+    "description": "Shared helpers for Nera plugins and tools: config loading, template publishing, and subpath exports for values, logging, languages, dates, URLs and base_path, escaping, frontmatter, globs, package names, pages, file listing, child processes and HTML trees",
     "main": "index.js",
     "type": "module",
     "exports": {
@@ -21,7 +21,8 @@
         "./pages": "./src/pages.js",
         "./files": "./src/files.js",
         "./text": "./src/text.js",
-        "./process": "./src/process.js"
+        "./process": "./src/process.js",
+        "./dom": "./src/dom.js"
     },
     "scripts": {
         "lint": "nera-stan",
@@ -59,7 +60,8 @@
         "node": ">=22.12.0"
     },
     "dependencies": {
-        "js-yaml": "^5.2.2"
+        "js-yaml": "^5.2.2",
+        "parse5": "^8.1.1"
     },
     "devDependencies": {
         "@nera-static/stan": "^1.3.0",

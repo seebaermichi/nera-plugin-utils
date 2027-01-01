@@ -24,6 +24,7 @@ describe('package exports', () => {
         expect(Object.keys(pkg.exports)).toEqual(expect.arrayContaining([
             '.', './values', './log', './config', './packages', './guard',
             './html', './lang', './dates', './sort', './urls', './frontmatter', './glob', './pages', './files', './text', './process',
+            './dom',
         ]))
     })
 
