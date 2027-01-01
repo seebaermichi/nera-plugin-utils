@@ -175,7 +175,7 @@ process.exit(result ? 0 : 1)
 
 ## 🧩 Shared helpers (subpath exports)
 
-Since 1.7.0 the helpers that Nera plugins, core and the tools used to copy from each other live here, one subpath per family (1.8.0 added `/html` to `/pages`, 1.9.0 `/files`, 1.11.0 the page-order rule: `orderDate`, `byOrderDate`, `byValue`, 1.13.0 `isInsideReal`, 1.15.0 `/text`, 1.16.0 `/process`, 1.17.0 `killSurvivors`, 1.18.0 `publicHref`, 1.19.0 `dropIgnoredElements`, 1.20.0 `/dom`). Import them from the subpath, never write a local copy. The `.` export above is unchanged. None of them prints unless that is its job (the logger, the warnings of `pageDate` and `orderDate`), reads globals beyond a `cwd` default of `process.cwd()` (and, in `/process`, the platform and Windows' `SystemRoot`), or calls `process.exit`.
+Since 1.7.0 the helpers that Nera plugins, core and the tools used to copy from each other live here, one subpath per family (1.8.0 added `/html` to `/pages`, 1.9.0 `/files`, 1.11.0 the page-order rule: `orderDate`, `byOrderDate`, `byValue`, 1.13.0 `isInsideReal`, 1.15.0 `/text`, 1.16.0 `/process`, 1.17.0 `killSurvivors`, 1.18.0 `publicHref`, 1.19.0 `dropIgnoredElements`, 1.20.0 `/dom`, 1.21.0 the options of `parseFragment`). Import them from the subpath, never write a local copy. The `.` export above is unchanged. None of them prints unless that is its job (the logger, the warnings of `pageDate` and `orderDate`), reads globals beyond a `cwd` default of `process.cwd()` (and, in `/process`, the platform and Windows' `SystemRoot`), or calls `process.exit`.
 
 | Subpath | Exports |
 |---|---|
@@ -890,9 +890,9 @@ for (const element of elementsIn(fragment)) {
 serializeFragment(fragment)   // '<p><img src="a.jpg" alt=""></p>'
 ```
 
-#### `parseFragment(source: string): object`
+#### `parseFragment(source: string, options?: object): object`
 
-The HTML as a fragment, without `<html>`, `<head>` or `<body>` around it.
+The HTML as a fragment, without `<html>`, `<head>` or `<body>` around it. `options` (since 1.21.0) are parse5's own: `sourceCodeLocationInfo: true` gives every node its offsets in `source` as `sourceCodeLocation`, `scriptingEnabled: false` reads the content of `<noscript>` as elements instead of text.
 
 #### `serializeFragment(fragment: object): string`
 

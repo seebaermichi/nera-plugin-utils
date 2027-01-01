@@ -12,10 +12,12 @@ import { defaultTreeAdapter as tree, html, parseFragment as parse, serialize } f
  * around it. Every other helper here works on the result or on a node in it.
  *
  * @param {string} source
+ * @param {object} [options] parse5's own, such as `sourceCodeLocationInfo` (every node gets
+ *   its offsets in `source`) or `scriptingEnabled: false` (`<noscript>` holds elements)
  * @returns {object} a parse5 document fragment
  */
-export function parseFragment(source) {
-    return parse(source)
+export function parseFragment(source, options) {
+    return parse(source, options)
 }
 
 /**

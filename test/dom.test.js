@@ -22,6 +22,20 @@ describe('parseFragment and serializeFragment', () => {
     })
 })
 
+describe('the options of parseFragment', () => {
+    it('sourceCodeLocationInfo gives the offsets in the source', () => {
+        const root = parseFragment('a<b>x</b>', { sourceCodeLocationInfo: true })
+        expect(find(root, 'b').sourceCodeLocation).toMatchObject({ startOffset: 1, endOffset: 9 })
+        expect(find(parseFragment('a<b>x</b>'), 'b').sourceCodeLocation).toBeFalsy()
+    })
+
+    it('scriptingEnabled: false reads <noscript> as elements', () => {
+        const source = '<noscript><b>x</b></noscript>'
+        expect(find(parseFragment(source, { scriptingEnabled: false }), 'b')).toBeDefined()
+        expect(find(parseFragment(source), 'b')).toBeUndefined()
+    })
+})
+
 describe('childNodesOf', () => {
     it('gives the direct children, text and comments included', () => {
         const names = childNodesOf(parseFragment('a<b><i>c</i></b><!--d-->')).map((node) => node.nodeName)
